@@ -7,6 +7,8 @@
 /* 1.7 失败重试：扫描失败项留存清单（路径+原因），面板「重试失败项」一键只重扫失败文件 */
 /* 1.8 字幕挂载修复：fileLink 自 1.6 起返回 {link,hashes}，mountSubs 曾仍把返回对象当 URL 用，
  *     导致外挂字幕全部下载失败；改为取 link 字段，且逐字幕并行下载、单个失败不再中断其余 */
+/* 1.9 任务进度可视化：顶栏任务列表支持行内进度条（宿主 26.10.1+ finish 第 4 参传百分比），
+ *     扫描/重试 detail 带当前网盘目录路径（📁 + lastDir），插件面板同步渲染进度条 */
 
 const fs = require('fs');
 const path = require('path');
@@ -216,7 +218,7 @@ module.exports = {
                 if (scan.paused) {
                     if (!pauseMarked) {
                         pauseMarked = true;
-                        ctx.tasks.finish(scan.taskId, 'running', '⏸ 已暂停 · ' + scan.done + '/' + scan.total + ' · 成功 ' + scan.ok + ' · 失败 ' + scan.fail);
+                        ctx.tasks.finish(scan.taskId, 'running', '⏸ 已暂停 · ' + scan.done + '/' + scan.total + ' · 成功 ' + scan.ok + ' · 失败 ' + scan.fail + (scan.lastDir ? ' · 📁 ' + scan.lastDir : ''), scan.total ? Math.round(scan.done * 100 / scan.total) : 0);
                         ctx.logger.info('openlist', '文件夹扫描已暂停: ' + scan.done + '/' + scan.total);
                     }
                     await sleep(TICK);
@@ -280,7 +282,8 @@ module.exports = {
                 for (const fp of out) {
                     if (await waitTurn() === 'stop') { manualStop = true; break; }
                     scan.lastFile = shortName(fp);
-                    ctx.tasks.finish(t.id, 'running', (scan.done + 1) + '/' + scan.total + ' · 成功 ' + scan.ok + ' · 失败 ' + scan.fail + (scan.subs ? ' · 字幕 +' + scan.subs : '') + ' · ' + scan.lastFile);
+                    scan.lastDir = fp.slice(0, fp.lastIndexOf('/')) || '/';
+                    ctx.tasks.finish(t.id, 'running', (scan.done + 1) + '/' + scan.total + ' · 成功 ' + scan.ok + ' · 失败 ' + scan.fail + (scan.subs ? ' · 字幕 +' + scan.subs : '') + ' · 📁 ' + scan.lastDir + ' · ' + scan.lastFile, Math.round(scan.done * 100 / scan.total));
                     const res = await registerOne(fp);
                     if (res.stop) { manualStop = true; break; }
                     if (res.ok) {
@@ -292,7 +295,7 @@ module.exports = {
                         ctx.logger.warn('openlist', '注册失败: ' + fp + ' — ' + res.why);
                     }
                     scan.done++;
-                    ctx.tasks.finish(t.id, 'running', scan.done + '/' + scan.total + ' · 成功 ' + scan.ok + ' · 失败 ' + scan.fail + (scan.subs ? ' · 字幕 +' + scan.subs : '') + ' · ' + scan.lastFile);
+                    ctx.tasks.finish(t.id, 'running', scan.done + '/' + scan.total + ' · 成功 ' + scan.ok + ' · 失败 ' + scan.fail + (scan.subs ? ' · 字幕 +' + scan.subs : '') + ' · 📁 ' + scan.lastDir + ' · ' + scan.lastFile, Math.round(scan.done * 100 / scan.total));
                 }
                 if (manualStop) {
                     scan.lastSummary = '已手动停止：完成 ' + scan.done + '/' + scan.total + '，成功注册 ' + scan.ok + '，失败 ' + scan.fail + '，字幕挂载 ' + scan.subs;
@@ -301,7 +304,7 @@ module.exports = {
                 } else {
                     const capped = scan.total >= CAP;
                     scan.lastSummary = '完成：共 ' + scan.total + ' 个视频' + (capped ? '（达 ' + CAP + ' 上限）' : '') + '，成功注册 ' + scan.ok + '，失败 ' + scan.fail + '，字幕挂载 ' + scan.subs + (scan.fail ? '（失败项可重试）' : '');
-                    ctx.tasks.finish(t.id, (scan.fail && !scan.ok) ? 'fail' : 'done', scan.lastSummary);
+                    ctx.tasks.finish(t.id, (scan.fail && !scan.ok) ? 'fail' : 'done', scan.lastSummary, 100);
                     ctx.logger.info('openlist', '文件夹扫描结束: ' + scan.lastSummary);
                 }
             } catch (e) {
@@ -323,12 +326,13 @@ module.exports = {
             const keep = [];
             try {
                 ctx.logger.info('openlist', '失败重试开始: ' + list.length + ' 个文件');
-                scan.total = list.length; scan.done = 0; scan.ok = 0; scan.fail = 0; scan.subs = 0; scan.lastFile = '';
+                scan.total = list.length; scan.done = 0; scan.ok = 0; scan.fail = 0; scan.subs = 0; scan.lastFile = ''; scan.lastDir = '';
                 for (let i = 0; i < list.length; i++) {
                     const fp = list[i].path;
                     if (await waitTurn() === 'stop') { manualStop = true; for (const x of list.slice(i)) keep.push(x); break; }
                     scan.lastFile = shortName(fp);
-                    ctx.tasks.finish(t.id, 'running', (scan.done + 1) + '/' + scan.total + ' · 恢复 ' + scan.ok + ' · 仍失败 ' + scan.fail + ' · ' + scan.lastFile);
+                    scan.lastDir = fp.slice(0, fp.lastIndexOf('/')) || '/';
+                    ctx.tasks.finish(t.id, 'running', (scan.done + 1) + '/' + scan.total + ' · 恢复 ' + scan.ok + ' · 仍失败 ' + scan.fail + ' · 📁 ' + scan.lastDir + ' · ' + scan.lastFile, Math.round(scan.done * 100 / scan.total));
                     const res = await registerOne(fp);
                     if (res.stop) { manualStop = true; for (const x of list.slice(i)) keep.push(x); break; }
                     if (res.ok) {
@@ -341,11 +345,11 @@ module.exports = {
                         ctx.logger.warn('openlist', '重试仍失败: ' + fp + ' — ' + res.why);
                     }
                     scan.done++;
-                    ctx.tasks.finish(t.id, 'running', scan.done + '/' + scan.total + ' · 恢复 ' + scan.ok + ' · 仍失败 ' + scan.fail + ' · ' + scan.lastFile);
+                    ctx.tasks.finish(t.id, 'running', scan.done + '/' + scan.total + ' · 恢复 ' + scan.ok + ' · 仍失败 ' + scan.fail + ' · 📁 ' + scan.lastDir + ' · ' + scan.lastFile, Math.round(scan.done * 100 / scan.total));
                 }
                 if (manualStop) scan.lastSummary = '重试已手动停止：恢复 ' + scan.ok + '，仍失败 ' + keep.length + '（可再次重试）';
                 else scan.lastSummary = '重试完成：恢复 ' + scan.ok + ' 个' + (keep.length ? '，仍失败 ' + keep.length + ' 个（可再次重试）' : '，失败清单已清空');
-                ctx.tasks.finish(t.id, (keep.length && !scan.ok) ? 'fail' : 'done', scan.lastSummary);
+                ctx.tasks.finish(t.id, (keep.length && !scan.ok) ? 'fail' : 'done', scan.lastSummary, 100);
                 ctx.logger.info('openlist', '失败重试结束: ' + scan.lastSummary);
             } catch (e) {
                 scan.lastSummary = '重试出错: ' + (e.message || e);
@@ -367,7 +371,7 @@ module.exports = {
             const p = String((req.body || {}).path || '/');
             const { base } = cfg();
             if (!base) { const e = new Error('未配置 OpenList 地址（请在插件设置中填写 baseUrl）'); e.status = 503; throw e; }
-            scan.scanning = true; scan.paused = false; scan.stopRequested = false; scan.taskId = 0; scan.path = p; scan.mode = 'scan'; scan.total = 0; scan.done = 0; scan.ok = 0; scan.fail = 0; scan.subs = 0; scan.failed = []; scan.lastFile = ''; scan.lastSummary = ''; lastSubMap = new Map();
+            scan.scanning = true; scan.paused = false; scan.stopRequested = false; scan.taskId = 0; scan.path = p; scan.mode = 'scan'; scan.total = 0; scan.done = 0; scan.ok = 0; scan.fail = 0; scan.subs = 0; scan.failed = []; scan.lastFile = ''; scan.lastDir = ''; scan.lastSummary = ''; lastSubMap = new Map();
             runScan(p).catch(() => {});
             res.json({ code: 0, data: { started: true, path: p } });
         }));

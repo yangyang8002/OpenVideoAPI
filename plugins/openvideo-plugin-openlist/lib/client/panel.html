@@ -36,6 +36,7 @@
     <button id="retryBtn" onclick="retryScan()" style="display:none">重试失败项</button>
     <span class="msg" id="scanStat" style="margin-left:6px"></span>
   </div>
+  <div id="scanBar" style="display:none;margin:6px 0 0;height:6px;border-radius:3px;background:rgba(59,130,246,.18);overflow:hidden"><div id="scanBarFill" style="height:100%;width:0%;background:#3b82f6;border-radius:3px;transition:width .3s"></div></div>
   <div id="failList" style="display:none;margin:6px 0 0;font-size:11px;color:#ef4444;word-break:break-all"></div>
   <div class="msg" id="stat">加载中...</div>
   <div id="tbl" style="margin-top:8px"></div>
@@ -135,6 +136,7 @@ function pollScan() {
     SCANST = s;
     var btn = document.getElementById('scanBtn'), pb = document.getElementById('pauseBtn'), sb = document.getElementById('stopBtn');
     var rb = document.getElementById('retryBtn'), fl = document.getElementById('failList');
+    var bar = document.getElementById('scanBar'), fill = document.getElementById('scanBarFill');
     if (s.scanning) {
       btn.disabled = true;
       pb.style.display = ''; sb.style.display = '';
@@ -142,12 +144,16 @@ function pollScan() {
       pb.textContent = s.paused ? '继续' : '暂停';
       var retry = s.mode === 'retry';
       var base = (s.done || 0) + '/' + (s.total || '?') + (retry ? ' · 恢复 ' : ' · 成功 ') + (s.ok || 0) + (retry ? ' · 仍失败 ' : ' · 失败 ') + (s.fail || 0) + ' · 字幕 ' + (s.subs || 0);
-      scanStat(s.paused ? '⏸ 已暂停 · ' + base : (retry ? '重试中 ' : '扫描中 ') + base + (s.lastFile ? ' · ' + s.lastFile : ''), 'warn');
+      var pct = (s.total > 0) ? Math.round((s.done || 0) * 100 / s.total) : 0;
+      bar.style.display = '';
+      fill.style.width = pct + '%';
+      scanStat(s.paused ? '⏸ 已暂停 ' + pct + '% · ' + base : (retry ? '重试中 ' : '扫描中 ') + pct + '% · ' + base + (s.lastDir ? ' · 📁 ' + s.lastDir : '') + (s.lastFile ? ' · ' + s.lastFile : ''), 'warn');
       if (!scanTimer) scanTimer = setInterval(pollScan, 2000);
     } else {
       if (scanTimer) { clearInterval(scanTimer); scanTimer = null; }
       btn.disabled = false;
       pb.style.display = 'none'; sb.style.display = 'none';
+      bar.style.display = 'none'; fill.style.width = '0%';
       var fails = s.failed || [];
       if (fails.length) {
         rb.style.display = ''; rb.textContent = '重试失败项（' + fails.length + '）';

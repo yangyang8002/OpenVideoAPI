@@ -16,15 +16,16 @@ module.exports = {
     /* 后台任务注册表（依赖更新/插件安装/程序更新/重启）——供顶栏任务列表展示 */
     const updateTasks = [];
     let taskSeq = 1;
-    function addUpdateTask(type, name, detail, batch) {
-        const t = { id: taskSeq++, type, name, status: 'running', detail: detail || '', batch: batch || '', at: new Date().toISOString() };
+    const pct = (v) => (typeof v === 'number' && isFinite(v)) ? Math.max(0, Math.min(100, Math.round(v))) : null;
+    function addUpdateTask(type, name, detail, batch, progress) {
+        const t = { id: taskSeq++, type, name, status: 'running', detail: detail || '', batch: batch || '', progress: pct(progress), at: new Date().toISOString() };
         updateTasks.push(t);
         if (updateTasks.length > MAX_LOG) updateTasks.shift();
         return t;
     }
-    function finishUpdateTask(id, status, detail) {
+    function finishUpdateTask(id, status, detail, progress) {
         const t = updateTasks.find(x => x.id === id);
-        if (t) { t.status = status || 'done'; if (detail) t.detail = detail; t.at = new Date().toISOString(); }
+        if (t) { t.status = status || 'done'; if (detail) t.detail = detail; const p = pct(progress); if (p !== null) t.progress = p; t.at = new Date().toISOString(); }
     }
 
         Object.assign(ctx, { MAX_LOG, MAX_LOG, appLogs, appLogs, debugLogs, debugLogs, updateTasks, updateTasks, addUpdateTask, addUpdateTask, finishUpdateTask, finishUpdateTask });

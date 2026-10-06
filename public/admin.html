@@ -2934,7 +2934,8 @@ tbody tr:hover { background: color-mix(in srgb, var(--md-on-surface) 5%, transpa
                         var html = '';
                         Object.keys(groups).forEach(function (k) {
                             var g = groups[k];
-                            if (k !== '__none__') {
+                            /* 单任务批次无聚合意义（批次条恒 0%/100%），跳过批次头，靠行内进度条 */
+                            if (k !== '__none__' && g.length > 1) {
                                 var done = g.filter(function (x) { return x.status !== 'running'; }).length;
                                 var pct = Math.round(done * 100 / g.length);
                                 html += '<div style="margin:4px 0 6px">' +
@@ -2946,11 +2947,24 @@ tbody tr:hover { background: color-mix(in srgb, var(--md-on-surface) 5%, transpa
                             }
                             html += g.map(function (x) {
                                 var col = x.status === 'failed' ? 'var(--danger)' : x.status === 'running' ? 'var(--warn)' : 'var(--success)';
-                                return '<div style="display:flex;align-items:center;gap:8px;padding:8px 4px;border-bottom:1px solid var(--border)">' +
+                                var row = '<div style="padding:8px 4px;border-bottom:1px solid var(--border)">' +
+                                    '<div style="display:flex;align-items:center;gap:8px">' +
                                     '<span class="pl-chip" style="color:var(--primary)">' + esc(TYPE_LBL[x.type] || x.type) + '</span>' +
                                     '<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px" title="' + esc(x.name) + '">' + esc(x.name) + '</span>' +
                                     '<span class="pl-chip" style="color:' + col + '">' + esc(ST_LBL[x.status] || x.status) + '</span>' +
                                     '<span style="font-size:10px;color:var(--text3)">' + esc(new Date(x.at).toLocaleTimeString('zh-CN')) + '</span></div>';
+                                /* 行内进度条（running 且带 progress 数值时） */
+                                if (x.status === 'running' && typeof x.progress === 'number') {
+                                    row += '<div style="display:flex;align-items:center;gap:8px;margin-top:6px">' +
+                                        '<div style="flex:1;height:5px;border-radius:3px;background:var(--surface2);overflow:hidden">' +
+                                        '<div style="height:100%;width:' + x.progress + '%;background:var(--primary);border-radius:3px;transition:width .3s"></div></div>' +
+                                        '<span style="font-size:10px;color:var(--text3);min-width:34px;text-align:right">' + x.progress + '%</span></div>';
+                                }
+                                /* 详情行（实时进度/完成摘要，悬停看全文） */
+                                if (x.detail) {
+                                    row += '<div style="margin-top:5px;font-size:11px;color:var(--text3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + esc(x.detail) + '">' + esc(x.detail) + '</div>';
+                                }
+                                return row + '</div>';
                             }).join('');
                         });
                         body.innerHTML = html;
