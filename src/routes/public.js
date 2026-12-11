@@ -4,23 +4,25 @@ const express = require('express');
 const path = require('path');
 const fs = require('fs');
 
+/* ── 主题背景图（可选，v26.10.6）──────────────────────────────────
+   由 tools/fetch-theme-media.js 抓取到 data/theme-media/（不入 git），
+   可随时替换为自己的图片或清空（清空后前台自动不用背景）。
+   定义在模块级：mount() 提供静态路由，mountFallback() 的着陆页也要用。 */
+const APP_ROOT = path.resolve(__dirname, '..', '..');
+const THEME_DATA_DIR = process.env.OPENVIDEO_DATA_DIR
+    ? path.resolve(process.env.OPENVIDEO_DATA_DIR)
+    : path.join(APP_ROOT, 'data');
+const MEDIA_DIR = path.join(THEME_DATA_DIR, 'theme-media');
+const MEDIA_RE = /^[A-Za-z0-9_-]{1,40}\.(jpg|jpeg|png|webp)$/i;
+function themeImages() {
+    try {
+        return fs.readdirSync(MEDIA_DIR).filter((f) => MEDIA_RE.test(f)).sort();
+    } catch (e) { return []; }
+}
+
 module.exports = {
     mount(ctx) {
         const { app, readConfig, getNavConfig, ROOT_DIR } = ctx;
-
-        /* ── 主题背景图（可选，v26.10.5）────────────────────────────────
-           由 tools/fetch-theme-media.js 抓取到 data/theme-media/，
-           不入 git，可随时替换为自己的图片或清空（清空后前台自动不用背景）。 */
-        const THEME_DATA_DIR = process.env.OPENVIDEO_DATA_DIR
-            ? path.resolve(process.env.OPENVIDEO_DATA_DIR)
-            : path.join(ROOT_DIR, 'data');
-        const MEDIA_DIR = path.join(THEME_DATA_DIR, 'theme-media');
-        const MEDIA_RE = /^[A-Za-z0-9_-]{1,40}\.(jpg|jpeg|png|webp)$/i;
-        function themeImages() {
-            try {
-                return fs.readdirSync(MEDIA_DIR).filter((f) => MEDIA_RE.test(f)).sort();
-            } catch (e) { return []; }
-        }
 
     /* ── 原 server.js L1835-1838 ── */
     app.get('/api/config/public', (req, res) => {

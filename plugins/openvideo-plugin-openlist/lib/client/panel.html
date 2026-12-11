@@ -60,6 +60,10 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
+html { scrollbar-color: color-mix(in srgb, var(--text3) 55%, transparent) transparent; }
+/* 内嵌在后台 iframe 时隐藏面板自身标题，避免与后台页头重复 */
+body.embedded .app-head { display: none; }
+body.embedded { padding-top: 4px; }
 body {
     background: transparent;
     color: var(--md-on-surface);
@@ -193,7 +197,7 @@ td.name:hover { text-decoration: underline; text-underline-offset: 2px; }
 .empty-state { padding: 26px 12px; text-align: center; color: var(--text3); font-size: var(--md-type-body-s); }
 
 /* 滚动条（MD3 细滚动条） */
-::-webkit-scrollbar { width: 10px; height: 10px; }
+html::-webkit-scrollbar, ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
     background: color-mix(in srgb, var(--text3) 45%, transparent);
@@ -249,6 +253,7 @@ td.name:hover { text-decoration: underline; text-underline-offset: 2px; }
       var pbg = pcs.getPropertyValue('--bg').trim();
       var light = /^#f|^#e|^#fff|^rgb\(2[0-9][0-9]/i.test(pbg);
       root.style.setProperty('color-scheme', light ? 'light' : 'dark');
+      if (window.parent.document.querySelector('main, #app, body')) document.body.classList.add('embedded');
     }
   } catch (e) { /* 跨域或独立打开：使用内置 MD3 兜底 */ }
 })();

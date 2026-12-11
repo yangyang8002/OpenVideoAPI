@@ -351,9 +351,26 @@ body {
     position: fixed; inset: 0; z-index: 999;
     display: flex; align-items: center; justify-content: center;
     background: var(--gradient);
+    overflow: hidden;
+}
+/* v26.10.7：登录页主题背景层（来自 /api/theme-backdrop；无图则纯渐变） */
+#loginBg {
+    position: absolute; inset: -2%;
+    background-size: cover; background-position: center;
+    filter: saturate(1.06);
+    opacity: 0; transition: opacity .6s var(--md-ease-standard);
+}
+#loginBg.on { opacity: 1; }
+#loginBg::after {
+    content: ''; position: absolute; inset: 0;
+    background:
+        radial-gradient(ellipse 70% 55% at 50% 10%, color-mix(in srgb, var(--primary) 26%, transparent), transparent 72%),
+        linear-gradient(180deg, color-mix(in srgb, var(--bg) 65%, transparent) 0%, color-mix(in srgb, var(--bg) 90%, transparent) 55%, var(--bg) 100%);
 }
 .login-card {
-    background: var(--md-surface-container-low, var(--sidebar));
+    background: color-mix(in srgb, var(--md-surface-container-low, var(--sidebar)) 84%, transparent);
+    backdrop-filter: blur(24px) saturate(1.25);
+    -webkit-backdrop-filter: blur(24px) saturate(1.25);
     border: 1px solid var(--md-outline-variant);
     border-radius: var(--md-shape-xl);
     padding: 40px 32px 36px;
@@ -1063,6 +1080,23 @@ tbody tr:hover { background: color-mix(in srgb, var(--md-on-surface) 5%, transpa
 </head>
 <body>
     <div id="loginPage">
+        <div id="loginBg"></div>
+        <script>
+        /* v26.10.7：登录页随机主题背景（/api/theme-backdrop，失败静默退化纯渐变） */
+        (function () {
+            function applyBg() {
+                var el = document.getElementById('loginBg');
+                if (!el) return;
+                fetch('/api/theme-backdrop').then(function (r) { return r.json(); }).then(function (d) {
+                    var imgs = (d && d.data && d.data.images) || [];
+                    if (!imgs.length) return;
+                    el.style.backgroundImage = 'url("' + imgs[Math.floor(Math.random() * imgs.length)] + '")';
+                    el.classList.add('on');
+                }).catch(function () {});
+            }
+            if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', applyBg); else applyBg();
+        })();
+        </script>
         <div class="login-card">
             <div class="logo"><svg width="52" height="52" viewBox="0 0 80 80"><defs><linearGradient id="login-grad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="var(--accent)"/><stop offset="100%" stop-color="var(--primary)"/></linearGradient></defs><rect x="4" y="4" width="72" height="72" rx="18" fill="url(#login-grad)" opacity=".15"/><polygon points="28,26 28,54 47,40" fill="url(#login-grad)"/><line x1="47" y1="40" x2="54" y2="26" stroke="url(#login-grad)" stroke-width="4" stroke-linecap="round"/><line x1="54" y1="26" x2="54" y2="54" stroke="url(#login-grad)" stroke-width="3" stroke-linecap="round" opacity=".6"/><rect x="28" y="60" width="28" height="2.5" rx="1.25" fill="rgba(255,255,255,.3)"/></svg></div>
             <h1>OpenVideoAPI 管理后台</h1>
