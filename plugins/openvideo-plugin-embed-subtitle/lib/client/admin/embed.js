@@ -253,6 +253,7 @@
                         bar.style.display = '';
                         var pct = s.total ? Math.round((s.done || 0) * 100 / s.total) : 0;
                         fill.style.width = pct + '%';
+                        fill.style.background = 'var(--primary)';
                         msg.textContent = (s.paused ? '⏸ ' + T('paused') + ' · ' : '') + pct + '% · ' + (s.done || 0) + '/' + (s.total || '?') +
                             ' · ' + T('sExtracted') + ' ' + (s.extracted || 0) + ' · ' + T('skipped') + ' ' + (s.skipped || 0) + ' · ' + T('failed') + ' ' + (s.failed || 0) + (s.lastVid ? ' · ' + s.lastVid : '');
                         msg.style.color = 'var(--warn)';
@@ -265,7 +266,11 @@
                             msg.textContent = s.lastSummary;
                             msg.style.color = 'var(--success)';
                             bar.style.display = '';
-                            fill.style.width = '100%';
+                            /* v1.5.3：按实际进度显示（停止时不再误显示 100%），并按结果着色 */
+                            var pctEnd = s.total ? Math.round((s.done || 0) * 100 / s.total) : 0;
+                            fill.style.width = pctEnd + '%';
+                            fill.style.background = /已停止/.test(String(s.lastSummary)) ? 'var(--warn)'
+                                : (s.failed ? 'var(--danger)' : 'var(--primary)');
                             loadStats(); loadList();
                         } else { bar.style.display = 'none'; }
                     }
