@@ -63,14 +63,22 @@ module.exports = {
             return j.data;
         };
 
+        /* v1.10.1 安全修复：status/list/link 之前未校验管理员 —— 任何人都能浏览网盘目录、
+           拿到播放直链（令牌虽在服务端，但 API 直接暴露了网盘文件列表）。统一加管理员鉴权。 */
+        const needAdminEarly = (req) => {
+            if (!ctx.isAdmin || !ctx.isAdmin(req)) { const e = new Error('需要管理员登录'); e.status = 401; throw e; }
+        };
+
         /* 配置状态（面板判断可用性） */
         ctx.router.get('/api/plugin/openlist/status', wrap(async (req, res) => {
+            needAdminEarly(req);
             const { base } = cfg();
             res.json({ code: 0, data: { configured: !!base, base } });
         }));
 
         /* 列目录：POST /api/fs/list（per_page:0 = 全量），目录在前按名称排序 */
         ctx.router.post('/api/plugin/openlist/list', wrap(async (req, res) => {
+            needAdminEarly(req);
             const p = String((req.body || {}).path || '/');
             const data = await api('/api/fs/list', { path: p, page: 1, per_page: 0, refresh: false });
             const dirs = [], files = [];
@@ -84,6 +92,7 @@ module.exports = {
 
         /* 取文件链接：POST /api/fs/get → /d/<path>?sign=（主项目 resolve-link 原生支持该形态） */
         ctx.router.post('/api/plugin/openlist/link', wrap(async (req, res) => {
+            needAdminEarly(req);
             const p = String((req.body || {}).path || '');
             if (!p || p === '/') { const e = new Error('缺少 path'); e.status = 400; throw e; }
             const data = await api('/api/fs/get', { path: p });

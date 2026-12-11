@@ -372,9 +372,16 @@ module.exports = {
                 res.status(status).json({ code: status === 500 ? 1 : status, msg: e.message || '操作失败' });
             }
         };
+        /* v1.5.1 安全修复：本插件全部端点只供后台使用（管理 tab / auth 页面），
+           此前未校验管理员 —— 任何人都能触发全量扫描/提取（消耗服务器与网盘带宽）
+           并读取视频列表与字幕统计。统一改为管理员鉴权（header 或 dp_admin cookie）。 */
+        const needAdmin = (req) => {
+            if (!ctx.isAdmin || !ctx.isAdmin(req)) { const e = new Error('需要管理员登录'); e.status = 401; throw e; }
+        };
+        const wrapAdmin = (fn) => wrap(async (req, res) => { needAdmin(req); await fn(req, res); });
 
         /* 检测：列出文件内封字幕轨道（支持本地路径或 http(s) 链接） */
-        ctx.router.post('/api/plugin/embed-sub/detect', wrap(async (req, res) => {
+        ctx.router.post('/api/plugin/embed-sub/detect', wrapAdmin(async (req, res) => {
             const file = String((req.body || {}).file || '');
             const source = parseSource(file);
             if (!source) { const e = new Error('文件不存在或路径非法'); e.status = 400; throw e; }
@@ -388,7 +395,7 @@ module.exports = {
         }));
 
         /* 提取单条轨道到字幕库 */
-        ctx.router.post('/api/plugin/embed-sub/extract', wrap(async (req, res) => {
+        ctx.router.post('/api/plugin/embed-sub/extract', wrapAdmin(async (req, res) => {
             const { file, index, lang, name, vid } = req.body || {};
             const source = parseSource(file);
             if (!source) { const e = new Error('文件不存在或路径非法'); e.status = 400; throw e; }
@@ -406,7 +413,7 @@ module.exports = {
         }));
 
         /* 批量提取多条轨道 */
-        ctx.router.post('/api/plugin/embed-sub/extract-all', wrap(async (req, res) => {
+        ctx.router.post('/api/plugin/embed-sub/extract-all', wrapAdmin(async (req, res) => {
             const { file, indexes, vid } = req.body || {};
             const source = parseSource(file);
             if (!source) { const e = new Error('文件不存在或路径非法'); e.status = 400; throw e; }
@@ -607,7 +614,7 @@ module.exports = {
             }
         };
 
-        ctx.router.post('/api/plugin/embed-sub/scan-all', wrap(async (req, res) => {
+        ctx.router.post('/api/plugin/embed-sub/scan-all', wrapAdmin(async (req, res) => {
             const fm = await ensureFfmpeg();
             if (!fm.ok) { const e = new Error(binErrMsg('ffmpeg', fm)); e.status = 503; throw e; }
             const fp = ffprobeBin();
@@ -621,11 +628,11 @@ module.exports = {
             res.json({ code: 0, msg: '全量扫描已在后台开始，进度见顶栏任务列表', data: { started: true } });
         }));
 
-        ctx.router.get('/api/plugin/embed-sub/scan-status', wrap(async (req, res) => {
+        ctx.router.get('/api/plugin/embed-sub/scan-status', wrapAdmin(async (req, res) => {
             res.json({ code: 0, data: Object.assign({}, scanAllState) });
         }));
 
-        ctx.router.post('/api/plugin/embed-sub/scan-control', wrap(async (req, res) => {
+        ctx.router.post('/api/plugin/embed-sub/scan-control', wrapAdmin(async (req, res) => {
             if (!scanAllState.running) { const e = new Error('当前没有进行中的全量扫描'); e.status = 409; throw e; }
             const act = String((req.body || {}).action || '');
             if (act === 'pause') scanAllState.paused = true;
@@ -636,7 +643,7 @@ module.exports = {
         }));
 
         /* v1.5.0：字幕统计（面板概览用） */
-        ctx.router.get('/api/plugin/embed-sub/stats', wrap(async (req, res) => {
+        ctx.router.get('/api/plugin/embed-sub/stats', wrapAdmin(async (req, res) => {
             const videos = await ctx.store.videosAll();
             const subsMap = await ctx.store.videoSubsAll();
             const all = await ctx.store.subtitleAll();
@@ -658,7 +665,7 @@ module.exports = {
         }));
 
         /* 视频字幕分析面板：列出全部注册视频及其已关联字幕（供面板页使用） */
-        ctx.router.get('/api/plugin/embed-sub/videos', wrap(async (req, res) => {
+        ctx.router.get('/api/plugin/embed-sub/videos', wrapAdmin(async (req, res) => {
             const videos = await ctx.store.videosAll();
             const subsMap = await ctx.store.videoSubsAll();
             const all = await ctx.store.subtitleAll();
