@@ -72,18 +72,34 @@ module.exports = {
     /* 下载/更新地址库：缺失或超过 7 天则重新下载（动态更新） */
 
     /* ── 原 server.js L774-789 ── */
+    /* 下载失败退避（v26.10.2）：源站为 GitHub raw，国内网络经常 ECONNRESET/timeout；
+       原实现每小时重试且每文件最长等 120s，失败时无谓占用带宽并刷日志。
+       失败后按 6h→12h→24h 退避，force=true（手动触发）不受限 */
+    let geoFailCount = 0;
+    let geoSkipUntil = 0;
+
     async function ensureGeoDb(force) {
         const week = 7 * 86400000;
         for (const name of ['ip2region_v4.xdb', 'ip2region_v6.xdb']) {
             const file = path.join(DATA_DIR, name);
             const info = geoDbInfo(file);
             if (!force && info && Date.now() - info.mtime < week) continue;
+            if (!force && Date.now() < geoSkipUntil) {
+                console.log('[geo] 源站下载退避中，跳过 ' + name + '（' + Math.ceil((geoSkipUntil - Date.now()) / 60000) + ' 分钟后重试）');
+                continue;
+            }
             try {
                 console.log('[geo] 下载地址库 ' + name + ' ...');
                 await downloadFile(GEO_SOURCE_BASE + name, file);
+                geoFailCount = 0;
+                geoSkipUntil = 0;
                 console.log('[geo] ' + name + ' 更新完成');
             } catch (e) {
-                console.error('[geo] ' + name + ' 下载失败（使用兜底库）:', e.message);
+                geoFailCount++;
+                const backoffMs = Math.min(24 * 3600000, 6 * 3600000 * Math.pow(2, geoFailCount - 1));
+                geoSkipUntil = Date.now() + backoffMs;
+                console.error('[geo] ' + name + ' 下载失败（使用兜底库；连续 ' + geoFailCount + ' 次，' +
+                    Math.round(backoffMs / 3600000) + ' 小时后重试）:', e.message);
             }
         }
         await reloadSearchers();

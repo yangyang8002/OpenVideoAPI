@@ -1,0 +1,23 @@
+[Unit]
+Description=OpenVideoAPI Service
+Documentation=https://github.com/yangyang8002/OpenVideoAPI
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=www
+Group=www
+WorkingDirectory=/www/wwwroot/openvideoapi
+ExecStart=/usr/bin/node node_modules/open-video-api/server.js
+Restart=always
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=30
+KillMode=mixed
+StandardOutput=append:/www/wwwroot/openvideoapi/logs/server.log
+StandardError=append:/www/wwwroot/openvideoapi/logs/server.log
+Environment=NODE_ENV=production
+
+[Install]
+WantedBy=multi-user.target

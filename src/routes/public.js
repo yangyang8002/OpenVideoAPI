@@ -73,6 +73,26 @@ module.exports = {
             return ap ? '/' + ap : '/admin';
         }
         const adminStatic = express.static(path.join(ROOT_DIR, 'public'));
+        /* 根路径引导页：adminPath 自定义（如 /yangyang）后 / 没有任何路由会直接 404，
+           这里给出播放入口与管理入口，避免直接访问域名看到 404（v26.10.2） */
+        app.get('/', (req, res) => {
+            const base = adminBasePath();
+            const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+            res.type('html').send('<!DOCTYPE html><html lang="zh"><head><meta charset="utf-8">' +
+                '<meta name="viewport" content="width=device-width,initial-scale=1">' +
+                '<title>OpenVideoAPI</title><link rel="icon" href="/favicon.ico">' +
+                '<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;' +
+                'background:#0f1115;color:#e8e8ea;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}' +
+                '.box{text-align:center;padding:40px 24px}.t{font-size:22px;font-weight:600;margin-bottom:6px}' +
+                '.s{font-size:13px;color:#8b93a1;margin-bottom:26px}a{display:inline-block;margin:0 8px;padding:10px 22px;' +
+                'border-radius:10px;text-decoration:none;font-size:14px;transition:transform .15s,opacity .15s}' +
+                'a:hover{transform:translateY(-1px);opacity:.9}' +
+                '.p{background:#2563eb;color:#fff}.a{background:#1f2937;color:#c9d1d9;border:1px solid #2a2f3a}</style></head>' +
+                '<body><div class="box"><div class="t">OpenVideoAPI</div>' +
+                '<div class="s">自托管弹幕视频播放服务</div>' +
+                '<a class="p" href="/player/">打开播放器</a>' +
+                '<a class="a" href="' + esc(base) + '/">管理后台</a></div></body></html>');
+        });
         app.use((req, res, next) => {
             const base = adminBasePath();
             if (req.path === base || (base !== '/' && req.path.startsWith(base + '/'))) {
