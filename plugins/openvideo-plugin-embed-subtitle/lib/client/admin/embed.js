@@ -20,7 +20,7 @@
             sExtracted: '提取', skipped: '跳过', failed: '失败',
             listTitle: '视频列表', fAll: '全部', fWith: '有字幕', fNone: '无字幕',
             search: '搜索 vid / 文件名', loading: '加载中…', loadFail: '加载失败',
-            colFile: '文件', colSubs: '已关联字幕', track: '内封轨', extSub: '外挂',
+            colFile: '文件', colSubs: '已关联字幕', track: '内封轨', extSub: '外挂', noSubsCol: '暂无',
             more: '仅显示前 500 条，可用搜索缩小范围', linkedTo: '已关联视频码',
             sTotal: '视频总数', sWith: '有字幕', sNo: '无字幕', sClean: '已记忆无字幕',
             sEmbed: '内封字幕', sOpenlist: '外挂字幕'
@@ -40,7 +40,7 @@
             sExtracted: 'extracted', skipped: 'skipped', failed: 'failed',
             listTitle: 'Videos', fAll: 'All', fWith: 'With subs', fNone: 'Without subs',
             search: 'Search vid / filename', loading: 'Loading…', loadFail: 'Load failed',
-            colFile: 'File', colSubs: 'Linked subtitles', track: 'track', extSub: 'external',
+            colFile: 'File', colSubs: 'Linked subtitles', track: 'track', extSub: 'external', noSubsCol: 'none',
             more: 'Showing first 500 rows, use search to narrow down', linkedTo: 'linked to vid',
             sTotal: 'Videos', sWith: 'With subs', sNo: 'Without subs', sClean: 'Known clean',
             sEmbed: 'Embedded', sOpenlist: 'External'
@@ -60,7 +60,7 @@
             sExtracted: '提取', skipped: '跳過', failed: '失敗',
             listTitle: '視頻列表', fAll: '全部', fWith: '有字幕', fNone: '無字幕',
             search: '搜尋 vid / 檔名', loading: '載入中…', loadFail: '載入失敗',
-            colFile: '檔案', colSubs: '已關聯字幕', track: '內封軌', extSub: '外掛',
+            colFile: '檔案', colSubs: '已關聯字幕', track: '內封軌', extSub: '外掛', noSubsCol: '暫無',
             more: '僅顯示前 500 條，可用搜尋縮小範圍', linkedTo: '已關聯視頻碼',
             sTotal: '視頻總數', sWith: '有字幕', sNo: '無字幕', sClean: '已記憶無字幕',
             sEmbed: '內封字幕', sOpenlist: '外掛字幕'
@@ -217,7 +217,7 @@
                     return '<tr style="border-bottom:1px solid var(--border)">' +
                         '<td style="padding:6px 8px;font-family:monospace;color:var(--text3)">' + esc2(v.vid) + '</td>' +
                         '<td style="padding:6px 8px;max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + esc2(v.url) + '">' + esc2(fileName(v.url)) + '</td>' +
-                        '<td style="padding:6px 8px">' + (subs || '<span style="color:var(--text3)">' + esc2(T('none')) + '</span>') + '</td></tr>';
+                        '<td style="padding:6px 8px">' + (subs || '<span style="color:var(--text3)">' + esc2(T('noSubsCol')) + '</span>') + '</td></tr>';
                 }).join('');
                 html += '</table>';
                 if (rows.length > 500) html += '<div style="padding:8px;color:var(--text3);font-size:11px">' + esc2(T('more')) + '</div>';

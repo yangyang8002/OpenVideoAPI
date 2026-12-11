@@ -3442,16 +3442,23 @@ tbody tr:hover { background: color-mix(in srgb, var(--md-on-surface) 5%, transpa
                     if (dt.disk) {
                         const used = Math.max(0, dt.disk.total - dt.disk.free);
                         const pct = dt.disk.total > 0 ? Math.round(used / dt.disk.total * 100) : 0;
-                        document.getElementById('dashDisk').textContent = fmtSize(used) + ' / ' + fmtSize(dt.disk.total) + ' (' + pct + '%)';
+                        /* v26.10.4：磁盘数值改为紧凑格式（原 "26.93 GB / 39.01 GB (69%)" 在窄卡片里折成 3 行） */
+                        const gb = (n) => (n / 1073741824);
+                        document.getElementById('dashDisk').textContent = gb(used).toFixed(1) + ' / ' + gb(dt.disk.total).toFixed(1) + ' GB (' + pct + '%)';
                     } else {
                         document.getElementById('dashDisk').textContent = '—';
                     }
-                    /* CPU 百分比：由两次采样差计算 */
+                    /* CPU 百分比：由两次采样差计算
+                       v26.10.4 修正：pf.cpuMs 的单位是【微秒】（process.cpuUsage 返回值），
+                       旧代码按毫秒除以秒数，结果放大约 1000 倍，导致面板恒显示 100%；
+                       同时改用墙钟时间差（原 uptimeSec 取整到秒，短间隔轮询时 dt=0 或偏差大） */
+                    const nowMs = Date.now();
                     if (dashPerfPrev) {
-                        const dcpu = pf.cpuMs - dashPerfPrev.cpuMs, dt2 = pf.uptimeSec - dashPerfPrev.uptimeSec;
-                        lastCpuPct = dt2 > 0 ? Math.max(0, Math.min(100, (dcpu / 1000) / dt2 * 100)) : lastCpuPct;
+                        const dCpuUs = pf.cpuMs - dashPerfPrev.cpuMs;
+                        const dtSec = (nowMs - dashPerfPrev.at) / 1000;
+                        if (dtSec > 0.2) lastCpuPct = Math.max(0, Math.min(100, (dCpuUs / 1000000) / dtSec * 100));
                     }
-                    dashPerfPrev = { cpuMs: pf.cpuMs, uptimeSec: pf.uptimeSec };
+                    dashPerfPrev = { cpuMs: pf.cpuMs, at: nowMs };
                     document.getElementById('dashCpu').textContent = lastCpuPct.toFixed(1) + '%';
                     drawDashChart(dt.history || []);
                 }).catch(() => {});
