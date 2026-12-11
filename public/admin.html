@@ -352,6 +352,9 @@ body {
     display: flex; align-items: center; justify-content: center;
     background: var(--gradient);
     overflow: hidden;
+    /* v26.10.8：小屏/横屏内容超出时可滚动，避免登录按钮不可及 */
+    overflow-y: auto; -webkit-overflow-scrolling: touch;
+    padding: 16px 0;
 }
 /* v26.10.7：登录页主题背景层（来自 /api/theme-backdrop；无图则纯渐变） */
 #loginBg {
@@ -374,12 +377,14 @@ body {
     border: 1px solid var(--md-outline-variant);
     border-radius: var(--md-shape-xl);
     padding: 40px 32px 36px;
-    width: 400px;
+    width: min(400px, 92vw);   /* v26.10.8：窄屏不再溢出 */
+    max-width: 92vw;
     text-align: center;
     box-shadow: var(--md-elev-3);
     position: relative;
     overflow: hidden;
     animation: md-in .35s var(--md-ease-decelerated);
+    flex: 0 0 auto;
 }
 .login-card .logo { width: 56px; height: 56px; line-height: 0; margin: 0 auto 16px; }
 .login-card h1 { font-size: var(--md-type-headline-s); font-weight: 600; margin-bottom: 4px; letter-spacing: .2px; }
@@ -810,6 +815,7 @@ tbody tr:hover { background: color-mix(in srgb, var(--md-on-surface) 5%, transpa
     overflow: auto;
     animation: md-in .25s var(--md-ease-decelerated);
 }
+
 @media (max-width: 768px) {
     /* 移动端近全屏;!important 用于压过各模态保留的内联桌面 width */
     .md-dialog { width: calc(100vw - 24px) !important; max-width: none !important; max-height: calc(100vh - 48px); border-radius: var(--md-shape-lg); }
@@ -1076,6 +1082,33 @@ tbody tr:hover { background: color-mix(in srgb, var(--md-on-surface) 5%, transpa
 .md-topbar .md-icon-btn svg { width: 20px; height: 20px; display: block; }
 .md-fab svg { width: 24px; height: 24px; display: block; }
 .md-topbar h2 { font-size: 1.05rem; font-weight: 600; letter-spacing: .2px; }
+
+/* ===== 窄屏覆盖层（v26.10.8）：必须放在样式表末尾，避免被后续基础规则按源码顺序覆盖 ===== */
+/* v26.10.8：窄屏（≤480px 手机竖屏）追加收敛 —— 顶栏原来标题被压缩成「控.」、
+   仪表盘数值 28px 在 136px 卡片里换行溢出卡片 */
+@media (max-width: 480px) {
+    /* 顶栏：隐藏"重启"（手机端很少用），图标钮与主题段收窄，给标题留出空间 */
+    #mdRestartBtn { display: none !important; }
+    .md-topbar { gap: 2px; padding-left: 0; }
+    .md-icon-btn { width: 40px; height: 40px; }
+    .md-seg { height: 40px; }
+    .md-seg-btn { height: 38px; padding: 0 10px; min-width: 40px; }
+    .md-topbar h2 { font-size: 15px; margin-left: 2px; }
+    /* 仪表盘数值：缩小字号与内边距，避免换行溢出 */
+    .dash-card { padding: 14px 14px 12px; }
+    .dash-val { font-size: 20px; letter-spacing: -.2px; line-height: 1.25; }
+    .dash-card.big .dash-val { font-size: 22px; }
+    .dash-icon { width: 30px; height: 30px; top: 10px; right: 10px; font-size: 12px; }
+    .dash-label { font-size: 11px; }
+    .perf-metric .v, .perf-metric .val { word-break: break-all; }
+    #mainPage { padding: 10px 10px 28px; }
+    .md-topbar { margin: -10px -10px 10px; }
+    /* 表格在窄屏横向滚动更顺滑 */
+    .tbl-wrap { -webkit-overflow-scrolling: touch; }
+    /* 模态/卡片内边距收敛 */
+    .card { padding: 14px 12px; }
+    .cfg-card { padding: 14px 12px; }
+}
 </style>
 </head>
 <body>

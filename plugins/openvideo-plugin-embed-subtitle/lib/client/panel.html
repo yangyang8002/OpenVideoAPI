@@ -144,6 +144,25 @@ html::-webkit-scrollbar, ::-webkit-scrollbar { width: 10px; height: 10px; }
     border-radius: var(--md-shape-full); border: 2px solid transparent; background-clip: padding-box;
 }
 ::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--text3) 70%, transparent); background-clip: padding-box; }
+
+/* ===== 移动端适配（v1.5.7）===== */
+@media (max-width: 640px) {
+    body { padding: 10px 10px 18px; }
+    .app-head { padding-bottom: 10px; }
+    .app-head .mark { width: 34px; height: 34px; flex-basis: 34px; }
+    .app-head h1 { font-size: 18px; }
+    .app-head .sub { font-size: 11.5px; line-height: 1.45; }
+    .card { padding: 12px 12px; border-radius: var(--md-shape-md); }
+    button { padding: 8px 14px; font-size: var(--md-type-label-m); }
+    .tbl-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    table { min-width: 480px; }
+    thead th, tbody td { padding: 8px 10px; }
+    .url { max-width: 180px; }
+}
+@media (max-width: 400px) {
+    .app-head .sub { display: none; }
+    .url { max-width: 140px; }
+}
 </style>
 </head>
 <body>

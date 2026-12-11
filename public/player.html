@@ -233,6 +233,35 @@
         @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.75;transform:scale(.96)}}
 
         @media(max-width:640px){.bili-overflow-panel{right:8px}.dm-panel{right:8px;width:min(270px,86vw)}.bi-actions{gap:8px}}
+
+        /* ===== 移动端适配（v26.10.8）=====
+           空闲态（无视频）不再受 16:9 容器约束：容器与遮罩层改为内容高度，
+           空状态卡片完整可见（原先卡片比 16:9 容器高，底部按钮被裁切）。 */
+        @media (max-width: 640px) {
+            body:not(.has-video) #app { min-height: 0; padding: 10px 12px 20px; }
+            body:not(.has-video) #player-wrapper {
+                aspect-ratio: auto; height: auto; max-height: none; min-height: 0;
+                overflow: visible; border-radius: var(--md-shape-xl);
+            }
+            body:not(.has-video) #overlay { position: relative; inset: auto; display: block; padding: 0; }
+            body:not(.has-video) .overlay-card {
+                width: 100%; max-width: 100%; margin: 0;
+                padding: 26px 18px 22px;
+                border-radius: var(--md-shape-lg);
+            }
+            body:not(.has-video) .overlay-card .icon { width: 52px; height: 52px; margin-bottom: 14px; }
+            body:not(.has-video) .overlay-card h2 { font-size: 18px; }
+            body:not(.has-video) .overlay-card p { font-size: 13px; }
+            #bgLayer { position: absolute; }
+            /* 有视频后恢复标准 16:9 */
+            .overlay-card input { font-size: 16px; } /* 防 iOS 聚焦自动放大 */
+            .bili-info { padding: 10px 12px; }
+            .bi-title { font-size: 15px; }
+        }
+        @media (max-width: 420px) {
+            body:not(.has-video) .overlay-card { padding: 22px 14px 18px; }
+            body:not(.has-video) .overlay-card h2 { font-size: 16.5px; }
+        }
     </style>
 </head>
 <body>
@@ -332,8 +361,10 @@
         document.getElementById('errorText').textContent=m;document.getElementById('welcomeCard').classList.add('hidden');
         document.getElementById('errorCard').classList.remove('hidden');document.getElementById('overlay').classList.remove('hidden');
         document.getElementById('overlay').classList.add('active');
+        document.body.classList.remove('has-video');
     }
-    function hideOverlay(){document.getElementById('overlay').classList.add('hidden')}
+    /* v26.10.8：记录"是否已有视频"，移动端据此在空闲态放开 16:9 限制，避免空状态卡片被裁切 */
+    function hideOverlay(){document.getElementById('overlay').classList.add('hidden');document.body.classList.add('has-video')}
     function loadFromInput(retry){
         var input=retry?document.getElementById('urlInputRetry'):document.getElementById('urlInput');
         var url=input.value.trim();if(!url){showToast(t('请输入视频地址'),true);return}bootPlayer(url);
