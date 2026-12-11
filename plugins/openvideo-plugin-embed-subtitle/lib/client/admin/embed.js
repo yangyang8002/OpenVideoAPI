@@ -16,7 +16,7 @@
             empty: '暂无',
             overview: '字幕概览', refresh: '刷新', scanAllTitle: '全量扫描',
             scanAllTip: '遍历全部已注册视频，检测内封字幕并自动提取到字幕库。后台执行，进度可在顶栏任务列表查看，支持暂停/继续/停止。',
-            stop: '停止', pause: '暂停', resume: '继续', paused: '已暂停', starting: '正在启动…',
+            stop: '停止', pause: '暂停', resume: '继续', paused: '已暂停', starting: '正在启动…', stopping: '正在停止…',
             sExtracted: '提取', skipped: '跳过', failed: '失败',
             listTitle: '视频列表', fAll: '全部', fWith: '有字幕', fNone: '无字幕',
             search: '搜索 vid / 文件名', loading: '加载中…', loadFail: '加载失败',
@@ -36,7 +36,7 @@
             empty: 'none',
             overview: 'Overview', refresh: 'Refresh', scanAllTitle: 'Full scan',
             scanAllTip: 'Walk every registered video, detect embedded subtitle tracks and extract them into the library. Runs in background; progress appears in the top-bar task list with pause/resume/stop.',
-            stop: 'Stop', pause: 'Pause', resume: 'Resume', paused: 'paused', starting: 'Starting…',
+            stop: 'Stop', pause: 'Pause', resume: 'Resume', paused: 'paused', starting: 'Starting…', stopping: 'Stopping…',
             sExtracted: 'extracted', skipped: 'skipped', failed: 'failed',
             listTitle: 'Videos', fAll: 'All', fWith: 'With subs', fNone: 'Without subs',
             search: 'Search vid / filename', loading: 'Loading…', loadFail: 'Load failed',
@@ -56,7 +56,7 @@
             empty: '暫無',
             overview: '字幕概覽', refresh: '刷新', scanAllTitle: '全量掃描',
             scanAllTip: '遍歷全部已註冊視頻，檢測內封字幕並自動提取到字幕庫。後台執行，進度可在頂欄任務列表查看，支援暫停/繼續/停止。',
-            stop: '停止', pause: '暫停', resume: '繼續', paused: '已暫停', starting: '正在啟動…',
+            stop: '停止', pause: '暫停', resume: '繼續', paused: '已暫停', starting: '正在啟動…', stopping: '正在停止…',
             sExtracted: '提取', skipped: '跳過', failed: '失敗',
             listTitle: '視頻列表', fAll: '全部', fWith: '有字幕', fNone: '無字幕',
             search: '搜尋 vid / 檔名', loading: '載入中…', loadFail: '載入失敗',
@@ -286,6 +286,9 @@
                     .then(function () { pollScan(); }).catch(function () {});
             });
             document.getElementById('esStopBtn').addEventListener('click', function () {
+                /* v1.5.2：后端会立即终止当前探测/提取，这里先给出反馈 */
+                document.getElementById('esScanMsg').textContent = T('stopping');
+                document.getElementById('esScanMsg').style.color = 'var(--warn)';
                 OpenVideoAdmin.api('/api/plugin/embed-sub/scan-control', { method: 'POST', body: JSON.stringify({ action: 'stop' }) })
                     .then(function () { pollScan(); }).catch(function () {});
             });

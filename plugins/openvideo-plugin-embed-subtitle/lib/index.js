@@ -143,7 +143,12 @@ function isPrivateIp(ip) {
         a === 172 && b >= 16 && b <= 31 || a >= 224;
 }
 
-/* 链接安全校验：拒绝内网/保留/元数据地址（DNS 解析后再次校验，防 DNS rebinding） */
+/* 链接安全校验：拒绝内网/保留/元数据地址（DNS 解析后再次校验，防 DNS rebinding）
+ * v1.5.2：DNS 结果按域名缓存 10 分钟（扫描同域名大量视频时只需解析一次），
+ *         并加 3 秒超时 —— 原实现 DNS 慢时会一直卡住，表现为"点停止没反应"、扫描极慢 */
+const dnsCache = new Map();       /* host -> { safe, at } */
+const DNS_TTL = 10 * 60 * 1000;
+const DNS_TIMEOUT = 3000;
 async function isSafeUrl(url) {
     let parsed;
     try { parsed = new URL(url); } catch (e) { return false; }
@@ -156,24 +161,53 @@ async function isSafeUrl(url) {
     const looksIp = /^\d{1,3}(\.\d{1,3}){3}$/.test(host);
     if (looksIp) return !isPrivateIp(host);
     if (host === 'localhost') return false;
+    const hit = dnsCache.get(host);
+    if (hit && Date.now() - hit.at < DNS_TTL) return hit.safe;
     try {
         const dns = require('dns');
-        const addrs = await new Promise((resolve) => dns.lookup(host, { all: true }, (err, a) => err ? resolve([]) : resolve(a || [])));
-        if (!addrs.length) return true;
-        return addrs.every(a => !isPrivateIp(a.address.replace(/^::ffff:/, '')));
+        const addrs = await Promise.race([
+            new Promise((resolve) => dns.lookup(host, { all: true }, (err, a) => resolve(err ? [] : (a || [])))),
+            new Promise((resolve) => setTimeout(() => resolve(null), DNS_TIMEOUT))
+        ]);
+        if (addrs === null) return false;   /* 超时：无法确认安全性，本次拒绝且不缓存 */
+        const safe = !addrs.length ? true : addrs.every(a => !isPrivateIp(a.address.replace(/^::ffff:/, '')));
+        dnsCache.set(host, { safe, at: Date.now() });
+        if (dnsCache.size > 500) { const k = dnsCache.keys().next().value; if (k !== undefined) dnsCache.delete(k); }
+        return safe;
     } catch (e) { return true; }
 }
 
-/* ---------- 子进程执行（超时强制终止） ---------- */
+/* ---------- 子进程执行（超时强制终止） ----------
+ * v1.5.2：记录当前运行的子进程，停止全量扫描时可立即终止，
+ * 避免"点停止后还要等当前视频最长 120 秒（远程探测/提取）才生效" */
+let activeChild = null;
+let abortRequested = false;   /* v1.5.2：停止请求期间，新的子进程一律不启动（避免又等一次长探测） */
+function killActiveChild() {
+    abortRequested = true;
+    try { if (activeChild) { activeChild.kill('SIGKILL'); activeChild = null; } } catch (e) {}
+}
+function resetAbort() { abortRequested = false; }
 function run(bin, args, timeoutMs) {
     return new Promise((resolve) => {
-        let out = '', err = '';
+        let out = '', err = '', settled = false;
+        const finish = (r) => { if (!settled) { settled = true; resolve(r); } };
+        if (abortRequested) { finish({ ok: false, code: 'aborted', out: '', err: '已停止' }); return; }
         const child = execFile(bin, args, { encoding: 'utf8', timeout: timeoutMs, maxBuffer: 32 * 1024 * 1024, windowsHide: true }, (e) => {
-            resolve({ ok: !e, code: e ? e.code : 0, out, err });
+            finish({ ok: !e, code: e ? e.code : 0, out, err });
         });
+        activeChild = child;
+        const clear = () => { if (activeChild === child) activeChild = null; };
+        child.on('exit', (code, signal) => {
+            clear();
+            /* v1.5.2：被 SIGKILL 终止时立即结算。原因：kill 只杀直接子进程，若其派生的
+               子进程（如脚本里的 sleep）仍持有 stdout 管道，execFile 的回调与 close 事件
+               可能长时间不触发，表现为「点停止没反应」 */
+            if (signal) finish({ ok: false, code: signal, out, err });
+        });
+        child.on('close', clear);
         child.stdout && child.stdout.on('data', (d) => { out += d; });
         child.stderr && child.stderr.on('data', (d) => { err += d; });
-        child.on('error', () => resolve({ ok: false, code: 'spawn', out, err }));
+        child.on('error', () => { clear(); finish({ ok: false, code: 'spawn', out, err }); });
     });
 }
 
@@ -510,6 +544,7 @@ module.exports = {
             } catch (e) {}
         }
         async function scanOne(vid, url) {
+            if (abortRequested) return { skipped: true };   /* v1.5.2：已请求停止，不再开新探测 */
             let existing = await existingSourcesOf(vid);
             for (const s of existing) if (s.startsWith('embed:')) return { skipped: true };
             if (await isMarkedClean(vid)) return { skipped: true };
@@ -520,6 +555,7 @@ module.exports = {
             const source = parseSource(url);
             if (!source) return { skipped: true };
             if (source.type === 'url' && !(await isSafeUrl(source.url))) return { skipped: true };
+            if (abortRequested) return { skipped: true };   /* v1.5.2：DNS 校验后再次确认是否已请求停止 */
             /* v1.4.0：单次 ffprobe 同时取字幕轨与指纹元数据；碰撞（同文件已有别的 vid）→
                宿主自动合并，后续提取挂到存活 vid，不再产生重复视频码 */
             let liveVid = vid;
@@ -588,6 +624,7 @@ module.exports = {
                 st.total = entries.length; st.done = 0; st.extracted = 0; st.skipped = 0; st.failed = 0;
                 for (const [vid, url] of entries) {
                     if (st.stopRequested) { stopped = true; break; }
+                    if (st.paused && st.stopRequested) { stopped = true; break; }
                     while (st.paused && !st.stopRequested) await sleepMs(400);
                     if (st.stopRequested) { stopped = true; break; }
                     st.lastVid = vid;
@@ -611,6 +648,7 @@ module.exports = {
                 ctx.logger.error('embed-sub', st.lastSummary);
             } finally {
                 st.running = false; st.paused = false; st.stopRequested = false;
+                resetAbort();   /* v1.5.2：本轮结束，恢复自动扫描能力 */
             }
         };
 
@@ -624,6 +662,7 @@ module.exports = {
             scanAllState.taskId = 0; scanAllState.total = 0; scanAllState.done = 0;
             scanAllState.extracted = 0; scanAllState.skipped = 0; scanAllState.failed = 0;
             scanAllState.lastVid = ''; scanAllState.lastSummary = '';
+            resetAbort();   /* v1.5.2：新一轮扫描清除上一轮的中止标志 */
             runScanAll().catch(() => {});
             res.json({ code: 0, msg: '全量扫描已在后台开始，进度见顶栏任务列表', data: { started: true } });
         }));
@@ -637,7 +676,7 @@ module.exports = {
             const act = String((req.body || {}).action || '');
             if (act === 'pause') scanAllState.paused = true;
             else if (act === 'resume') scanAllState.paused = false;
-            else if (act === 'stop') scanAllState.stopRequested = true;
+            else if (act === 'stop') { scanAllState.stopRequested = true; killActiveChild(); /* v1.5.2：立即终止当前探测/提取 */ }
             else { const e = new Error('action 必须是 pause / resume / stop'); e.status = 400; throw e; }
             res.json({ code: 0, data: { action: act, paused: scanAllState.paused, stopRequested: scanAllState.stopRequested } });
         }));
