@@ -9,6 +9,10 @@
  *     导致外挂字幕全部下载失败；改为取 link 字段，且逐字幕并行下载、单个失败不再中断其余 */
 /* 1.9 任务进度可视化：顶栏任务列表支持行内进度条（宿主 26.10.1+ finish 第 4 参传百分比），
  *     扫描/重试 detail 带当前网盘目录路径（📁 + lastDir），插件面板同步渲染进度条 */
+/* 1.10 扫描健壮性与可见性：
+ *     - 单个目录读取失败不再中断整盘扫描（记录失败目录并继续；单目录失败自动重试一次）
+ *     - 云盘原始错误体（可长达数百字符）压缩为可读短提示（如 FamilyInfoNotExist）
+ *     - 收集阶段显示实时进度（已扫描目录数 / 已发现视频数 / 当前目录），不再长时间停在 "0/?" */
 
 const fs = require('fs');
 const path = require('path');
@@ -96,20 +100,80 @@ module.exports = {
         /* 单次扫描视频文件上限：插件设置 scanCap（默认 5000；外挂字幕文件不计入上限） */
         const scanCap = () => { const n = Number(config && config.scanCap); return Number.isFinite(n) && n > 0 ? Math.floor(n) : 5000; };
         const TICK = 400;          /* 暂停等待的轮询切片 ms */
-        const scan = { scanning: false, paused: false, stopRequested: false, taskId: 0, path: '', mode: 'scan', total: 0, done: 0, ok: 0, fail: 0, subs: 0, failed: [], lastFile: '', lastSummary: '' };
+        const scan = { scanning: false, paused: false, stopRequested: false, taskId: 0, path: '', mode: 'scan',
+            phase: 'collect', collectDirs: 0, collectFound: 0, dirFail: [], lastDir: '',
+            total: 0, done: 0, ok: 0, fail: 0, subs: 0, failed: [], lastFile: '', lastSummary: '' };
         let lastSubMap = new Map();   /* 最近一次扫描的外挂字幕映射，失败重试复用 */
         const sleep = (ms) => new Promise(r => setTimeout(r, ms));
         const isVideo = (n) => VEXT.some(x => String(n).toLowerCase().endsWith('.' + x));
         const shortName = (p) => String(p).split('/').pop() || p;
 
-        const listDir = async (p) => {
-            const data = await api('/api/fs/list', { path: p, page: 1, per_page: 0, refresh: false });
-            return data.content || [];
+        /* v1.10：云盘原始错误体通常长达数百字符（含 sessionKey/requestId），面板无法阅读；
+           这里抽出错误码并附中文说明，网络类错误归一为简短描述 */
+        const shortErr = (msg) => {
+            const s = String(msg || '');
+            const m = s.match(/code:\s*([A-Za-z0-9_]+)/);
+            if (m) {
+                const known = {
+                    FamilyInfoNotExist: '家庭云信息不存在（云盘侧该目录不可用）',
+                    ObjectNotFound: '对象不存在',
+                    PermissionDenied: '无权限访问',
+                    TooManyRequests: '云盘请求过于频繁'
+                };
+                return m[1] + (known[m[1]] ? '（' + known[m[1]] + '）' : '');
+            }
+            if (/timeout|ETIMEDOUT|ECONNRESET|socket hang up|fetch failed/i.test(s)) return '网络超时或连接中断';
+            if (/OpenList 响应解析失败/.test(s)) return 'OpenList 响应异常';
+            return s.length > 100 ? s.slice(0, 100) + '…' : s;
         };
-        /* 递归收集视频文件 + 目录内全部外挂字幕文件：文件在前、子目录深度优先，按名称排序，达上限即停 */
-        const collect = async (p, out, seen, cap, subMap) => {
+        /* v1.10：单目录读取失败自动重试一次（云盘偶发瞬断/会话抖动很常见） */
+        const listDir = async (p) => {
+            let lastErr = null;
+            for (let i = 0; i < 2; i++) {
+                try {
+                    const data = await api('/api/fs/list', { path: p, page: 1, per_page: 0, refresh: false });
+                    return data.content || [];
+                } catch (e) {
+                    lastErr = e;
+                    if (i === 0) await sleep(1000);
+                }
+            }
+            throw lastErr;
+        };
+        /* v1.10：收集阶段进度上报（节流 800ms，避免刷爆任务列表/日志） */
+        let collectReportAt = 0;
+        const reportCollect = (st) => {
+            const now = Date.now();
+            if (now - collectReportAt < 800) return;
+            collectReportAt = now;
+            scan.phase = 'collect';
+            scan.collectDirs = st.dirs;
+            scan.collectFound = st.found;
+            scan.lastDir = st.lastDir || '/';
+            if (scan.taskId) {
+                ctx.tasks.finish(scan.taskId, 'running',
+                    '正在收集清单：已扫描 ' + st.dirs + ' 个目录 · 发现 ' + st.found + ' 个视频' +
+                    (st.fail.length ? ' · 跳过 ' + st.fail.length + ' 个' : '') +
+                    ' · 📁 ' + (st.lastDir || '/'));
+            }
+        };
+        /* 递归收集视频文件 + 目录内全部外挂字幕文件：文件在前、子目录深度优先，按名称排序，达上限即停
+         * v1.10：单个目录读取失败（云盘目录不可用/瞬断）只记录并跳过，不再让整盘扫描失败 */
+        const collect = async (p, out, seen, cap, subMap, st) => {
             if (out.length >= cap || scan.stopRequested) return;
-            const items = await listDir(p);
+            let items;
+            try {
+                items = await listDir(p);
+            } catch (e) {
+                const why = shortErr(e.message);
+                st.fail.push({ path: p, why });
+                st.lastDir = p;
+                ctx.logger.warn('openlist', '目录读取失败（已跳过）: ' + p + ' — ' + why);
+                reportCollect(st);
+                return;
+            }
+            st.dirs++;
+            st.lastDir = p;
             const byName = (a, b) => String(a.name).localeCompare(String(b.name), 'zh');
             const dirs = items.filter(x => x.is_dir).sort(byName);
             const files = items.filter(x => !x.is_dir).sort(byName);
@@ -119,11 +183,12 @@ module.exports = {
                 if (!isVideo(f.name)) continue;
                 if (out.length >= cap) return;
                 const fp = (p === '/' ? '' : p) + '/' + f.name;
-                if (!seen.has(fp)) { seen.add(fp); out.push(fp); }
+                if (!seen.has(fp)) { seen.add(fp); out.push(fp); st.found++; }
             }
+            reportCollect(st);
             for (const d of dirs) {
                 if (out.length >= cap || scan.stopRequested) return;
-                await collect((p === '/' ? '' : p) + '/' + d.name, out, seen, cap, subMap);
+                await collect((p === '/' ? '' : p) + '/' + d.name, out, seen, cap, subMap, st);
             }
         };
         const fileLink = async (p) => {
@@ -268,13 +333,20 @@ module.exports = {
                 ctx.logger.info('openlist', '文件夹扫描开始: ' + root);
                 const out = [], seen = new Set(), subMap = new Map();
                 const CAP = scanCap();
-                await collect(root, out, seen, CAP, subMap);
+                const st = { dirs: 0, found: 0, lastDir: root, fail: [] };
+                scan.phase = 'collect'; scan.collectDirs = 0; scan.collectFound = 0; scan.lastDir = root; scan.dirFail = [];
+                await collect(root, out, seen, CAP, subMap, st);
+                scan.dirFail = st.fail;
+                scan.phase = 'register';
+                if (st.fail.length) {
+                    ctx.logger.warn('openlist', '收集完成：' + st.dirs + ' 个目录，' + st.fail.length + ' 个目录无法读取已跳过');
+                }
                 lastSubMap = subMap;
                 scan.total = out.length; scan.done = 0; scan.ok = 0; scan.fail = 0; scan.subs = 0; scan.failed = [];
                 let subFiles = 0; for (const l of subMap.values()) subFiles += l.length;
                 if (subFiles) ctx.logger.info('openlist', '发现外挂字幕候选 ' + subFiles + ' 个，将按同名规则挂载');
                 if (!out.length) {
-                    scan.lastSummary = '目录内未发现视频文件';
+                    scan.lastSummary = '目录内未发现视频文件' + ((st.fail && st.fail.length) ? '（' + st.fail.length + ' 个目录无法读取）' : '');
                     ctx.tasks.finish(t.id, 'done', scan.lastSummary);
                     ctx.logger.warn('openlist', '文件夹扫描: 未发现视频文件 (' + root + ')');
                     return;
@@ -303,7 +375,8 @@ module.exports = {
                     ctx.logger.info('openlist', '文件夹扫描被手动停止: ' + scan.lastSummary);
                 } else {
                     const capped = scan.total >= CAP;
-                    scan.lastSummary = '完成：共 ' + scan.total + ' 个视频' + (capped ? '（达 ' + CAP + ' 上限）' : '') + '，成功注册 ' + scan.ok + '，失败 ' + scan.fail + '，字幕挂载 ' + scan.subs + (scan.fail ? '（失败项可重试）' : '');
+                    const skipNote = (scan.dirFail && scan.dirFail.length) ? '，跳过 ' + scan.dirFail.length + ' 个无法读取的目录' : '';
+                    scan.lastSummary = '完成：共 ' + scan.total + ' 个视频' + (capped ? '（达 ' + CAP + ' 上限）' : '') + '，成功注册 ' + scan.ok + '，失败 ' + scan.fail + '，字幕挂载 ' + scan.subs + (scan.fail ? '（失败项可重试）' : '') + skipNote;
                     ctx.tasks.finish(t.id, (scan.fail && !scan.ok) ? 'fail' : 'done', scan.lastSummary, 100);
                     ctx.logger.info('openlist', '文件夹扫描结束: ' + scan.lastSummary);
                 }
@@ -371,7 +444,7 @@ module.exports = {
             const p = String((req.body || {}).path || '/');
             const { base } = cfg();
             if (!base) { const e = new Error('未配置 OpenList 地址（请在插件设置中填写 baseUrl）'); e.status = 503; throw e; }
-            scan.scanning = true; scan.paused = false; scan.stopRequested = false; scan.taskId = 0; scan.path = p; scan.mode = 'scan'; scan.total = 0; scan.done = 0; scan.ok = 0; scan.fail = 0; scan.subs = 0; scan.failed = []; scan.lastFile = ''; scan.lastDir = ''; scan.lastSummary = ''; lastSubMap = new Map();
+            scan.scanning = true; scan.paused = false; scan.stopRequested = false; scan.taskId = 0; scan.path = p; scan.mode = 'scan'; scan.phase = 'collect'; scan.total = 0; scan.done = 0; scan.ok = 0; scan.fail = 0; scan.subs = 0; scan.failed = []; scan.dirFail = []; scan.collectDirs = 0; scan.collectFound = 0; scan.lastFile = ''; scan.lastDir = ''; scan.lastSummary = ''; lastSubMap = new Map();
             runScan(p).catch(() => {});
             res.json({ code: 0, data: { started: true, path: p } });
         }));

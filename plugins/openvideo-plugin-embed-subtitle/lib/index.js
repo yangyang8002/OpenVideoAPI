@@ -474,14 +474,22 @@ module.exports = {
         /* ===== 自动扫描：视频注册/解析时后台检测内封字幕并自动提取文本轨 =====
          * 去重两层：进程内 Set（同一 vid 的重复 video:created 事件）+ 持久检查（该 vid 已有 embed:* 来源字幕则跳过，重启后依然生效） */
         const autoScanned = new Set();
-        async function alreadyHasEmbedSubs(vid) {
+        /* v1.5.0：取该 vid 已关联字幕的 source 集合（逐轨去重依据，防止同一轨道被重复提取） */
+        async function existingSourcesOf(vid) {
+            const set = new Set();
             try {
                 const subsMap = await ctx.store.videoSubsAll();
                 const ids = new Set(subsMap[vid] || []);
-                if (!ids.size) return false;
+                if (!ids.size) return set;
                 const all = await ctx.store.subtitleAll();
-                return all.some(it => ids.has(it.id) && String(it.source || '').startsWith('embed:'));
-            } catch (e) { return false; }
+                for (const it of all) if (ids.has(it.id)) set.add(String(it.source || ''));
+            } catch (e) {}
+            return set;
+        }
+        async function alreadyHasEmbedSubs(vid) {
+            const set = await existingSourcesOf(vid);
+            for (const s of set) if (s.startsWith('embed:')) return true;
+            return false;
         }
         /* v1.4.0：clean 标记持久化（kv embedsub_clean）——已探测过无文本字幕的视频，
            重启/重扫直接跳过，不再远程重探测（全库重扫代价大） */
@@ -495,7 +503,8 @@ module.exports = {
             } catch (e) {}
         }
         async function scanOne(vid, url) {
-            if (await alreadyHasEmbedSubs(vid)) return { skipped: true };
+            let existing = await existingSourcesOf(vid);
+            for (const s of existing) if (s.startsWith('embed:')) return { skipped: true };
             if (await isMarkedClean(vid)) return { skipped: true };
             const fm = await ensureFfmpeg();
             if (!fm.ok) return { error: 'ffmpeg 不可用' };
@@ -516,10 +525,15 @@ module.exports = {
             }
             const textStreams = pr.subs.filter(s => s.text);
             if (!textStreams.length) { await markClean(liveVid); return { clean: true }; }
+            /* v1.5.0：指纹合并可能把 vid 换成存活 vid，按其已有 source 重新去重 */
+            if (liveVid !== vid) existing = await existingSourcesOf(liveVid);
+            let extracted = 0;
             for (const st of textStreams) {
+                if (existing.has('embed:' + st.index)) continue; /* 该轨道已入库，跳过防重复 */
                 await extractOne(source, st, '', '', liveVid, fm.bin);
+                extracted++;
             }
-            return { extracted: textStreams.length };
+            return extracted ? { extracted } : { skipped: true };
         }
         /* v1.4.0：自动扫描并发受控队列（autoConcurrency，默认 2）——原先每事件并行 scanOne，
            全库重扫时十几个并发 ffprobe/ffmpeg 远程读打满网盘出口带宽，反噬扫描与字幕下载 */
@@ -550,24 +564,97 @@ module.exports = {
             pumpAuto();
         });
 
-        /* 全量扫描：遍历已注册视频，逐个检测并自动提取（去重同上） */
+        /* v1.5.0：全量扫描改为后台任务（原实现同步循环 2000+ 视频，HTTP 请求必然超时），
+           进度进顶栏任务列表，支持暂停/继续/停止 */
+        const scanAllState = { running: false, paused: false, stopRequested: false, taskId: 0, total: 0, done: 0, extracted: 0, skipped: 0, failed: 0, lastVid: '', lastSummary: '', startedAt: 0 };
+        const tasksSvc = ctx.tasks || { add: () => ({ id: 0 }), finish: () => {} };
+        const sleepMs = (ms) => new Promise(r => setTimeout(r, ms));
+
+        const runScanAll = async () => {
+            const t = tasksSvc.add('plugin', '内封字幕全量扫描', '准备中…', 'embed-scan-all-' + Date.now());
+            const st = scanAllState;
+            st.taskId = t.id; st.startedAt = Date.now();
+            let stopped = false;
+            try {
+                const videos = await ctx.store.videosAll();
+                const entries = Object.entries(videos);
+                st.total = entries.length; st.done = 0; st.extracted = 0; st.skipped = 0; st.failed = 0;
+                for (const [vid, url] of entries) {
+                    if (st.stopRequested) { stopped = true; break; }
+                    while (st.paused && !st.stopRequested) await sleepMs(400);
+                    if (st.stopRequested) { stopped = true; break; }
+                    st.lastVid = vid;
+                    const pct = st.total ? Math.round(st.done * 100 / st.total) : 0;
+                    tasksSvc.finish(t.id, 'running', st.done + '/' + st.total + ' · 提取 ' + st.extracted + ' · 跳过 ' + st.skipped + ' · 失败 ' + st.failed + ' · ' + vid, pct);
+                    try {
+                        const r = await scanOne(vid, url);
+                        st.done++;
+                        if (r.extracted) st.extracted += r.extracted;
+                        else if (r.skipped || r.clean) st.skipped++;
+                    } catch (e) { st.done++; st.failed++; }
+                }
+                st.lastSummary = stopped
+                    ? '已停止：完成 ' + st.done + '/' + st.total + '，提取 ' + st.extracted + ' 条，跳过 ' + st.skipped + '，失败 ' + st.failed
+                    : '完成：共 ' + st.total + ' 个视频，提取 ' + st.extracted + ' 条，跳过 ' + st.skipped + '，失败 ' + st.failed;
+                tasksSvc.finish(t.id, (st.failed && !st.extracted) ? 'fail' : 'done', st.lastSummary, 100);
+                ctx.logger.info('embed-sub', '全量扫描' + st.lastSummary);
+            } catch (e) {
+                st.lastSummary = '全量扫描出错: ' + (e.message || e);
+                tasksSvc.finish(t.id, 'fail', st.lastSummary);
+                ctx.logger.error('embed-sub', st.lastSummary);
+            } finally {
+                st.running = false; st.paused = false; st.stopRequested = false;
+            }
+        };
+
         ctx.router.post('/api/plugin/embed-sub/scan-all', wrap(async (req, res) => {
             const fm = await ensureFfmpeg();
             if (!fm.ok) { const e = new Error(binErrMsg('ffmpeg', fm)); e.status = 503; throw e; }
             const fp = ffprobeBin();
             if (!fp.ok) { const e = new Error(binErrMsg('ffprobe', fp)); e.status = 503; throw e; }
+            if (scanAllState.running) { const e = new Error('已有全量扫描进行中，请稍候'); e.status = 409; throw e; }
+            scanAllState.running = true; scanAllState.paused = false; scanAllState.stopRequested = false;
+            scanAllState.taskId = 0; scanAllState.total = 0; scanAllState.done = 0;
+            scanAllState.extracted = 0; scanAllState.skipped = 0; scanAllState.failed = 0;
+            scanAllState.lastVid = ''; scanAllState.lastSummary = '';
+            runScanAll().catch(() => {});
+            res.json({ code: 0, msg: '全量扫描已在后台开始，进度见顶栏任务列表', data: { started: true } });
+        }));
+
+        ctx.router.get('/api/plugin/embed-sub/scan-status', wrap(async (req, res) => {
+            res.json({ code: 0, data: Object.assign({}, scanAllState) });
+        }));
+
+        ctx.router.post('/api/plugin/embed-sub/scan-control', wrap(async (req, res) => {
+            if (!scanAllState.running) { const e = new Error('当前没有进行中的全量扫描'); e.status = 409; throw e; }
+            const act = String((req.body || {}).action || '');
+            if (act === 'pause') scanAllState.paused = true;
+            else if (act === 'resume') scanAllState.paused = false;
+            else if (act === 'stop') scanAllState.stopRequested = true;
+            else { const e = new Error('action 必须是 pause / resume / stop'); e.status = 400; throw e; }
+            res.json({ code: 0, data: { action: act, paused: scanAllState.paused, stopRequested: scanAllState.stopRequested } });
+        }));
+
+        /* v1.5.0：字幕统计（面板概览用） */
+        ctx.router.get('/api/plugin/embed-sub/stats', wrap(async (req, res) => {
             const videos = await ctx.store.videosAll();
-            let scanned = 0, extracted = 0, skipped = 0, failed = 0;
-            for (const [vid, url] of Object.entries(videos)) {
-                try {
-                    const r = await scanOne(vid, url);
-                    scanned++;
-                    if (r.extracted) extracted += r.extracted;
-                    else if (r.skipped || r.clean) skipped++;
-                } catch (e) { failed++; }
+            const subsMap = await ctx.store.videoSubsAll();
+            const all = await ctx.store.subtitleAll();
+            const clean = (await ctx.store.kvGet('embedsub_clean')) || {};
+            const total = Object.keys(videos).length;
+            const byId = new Map((all || []).map(s => [s.id, s]));
+            let withSubs = 0, embedSubs = 0, openlistSubs = 0;
+            for (const [vid, ids] of Object.entries(subsMap)) {
+                if (!videos[vid]) continue;
+                const list = (ids || []).map(id => byId.get(id)).filter(Boolean);
+                if (list.length) withSubs++;
+                for (const s of list) {
+                    const src = String(s.source || '');
+                    if (src.startsWith('embed:')) embedSubs++;
+                    else if (src.startsWith('openlist:')) openlistSubs++;
+                }
             }
-            ctx.logger.info('embed-sub', '全量扫描完成: 检测 ' + scanned + ' · 提取 ' + extracted + ' · 无字幕/跳过 ' + skipped + ' · 失败 ' + failed);
-            res.json({ code: 0, msg: '全量扫描完成', data: { scanned, extracted, skipped, failed } });
+            res.json({ code: 0, data: { total, withSubs, noSubs: Math.max(0, total - withSubs), cleanSkipped: Object.keys(clean).length, embedSubs, openlistSubs, subtitles: (all || []).length } });
         }));
 
         /* 视频字幕分析面板：列出全部注册视频及其已关联字幕（供面板页使用） */

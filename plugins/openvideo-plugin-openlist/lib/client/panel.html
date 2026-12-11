@@ -143,11 +143,17 @@ function pollScan() {
       rb.style.display = 'none'; fl.style.display = 'none';
       pb.textContent = s.paused ? '继续' : '暂停';
       var retry = s.mode === 'retry';
+      /* v1.10：收集清单阶段（total 尚未确定）单独显示遍历进度，避免长时间停在 "0/?" */
+      if (!retry && (s.phase === 'collect' || !s.total)) {
+        bar.style.display = 'none';
+        scanStat((s.paused ? '⏸ 已暂停 · ' : '正在收集清单：') + '已扫描 ' + (s.collectDirs || 0) + ' 个目录 · 发现 ' + (s.collectFound || 0) + ' 个视频' + ((s.dirFail && s.dirFail.length) ? ' · 跳过 ' + s.dirFail.length + ' 个' : '') + (s.lastDir ? ' · 📁 ' + s.lastDir : ''), 'warn');
+      } else {
       var base = (s.done || 0) + '/' + (s.total || '?') + (retry ? ' · 恢复 ' : ' · 成功 ') + (s.ok || 0) + (retry ? ' · 仍失败 ' : ' · 失败 ') + (s.fail || 0) + ' · 字幕 ' + (s.subs || 0);
       var pct = (s.total > 0) ? Math.round((s.done || 0) * 100 / s.total) : 0;
       bar.style.display = '';
       fill.style.width = pct + '%';
       scanStat(s.paused ? '⏸ 已暂停 ' + pct + '% · ' + base : (retry ? '重试中 ' : '扫描中 ') + pct + '% · ' + base + (s.lastDir ? ' · 📁 ' + s.lastDir : '') + (s.lastFile ? ' · ' + s.lastFile : ''), 'warn');
+      }
       if (!scanTimer) scanTimer = setInterval(pollScan, 2000);
     } else {
       if (scanTimer) { clearInterval(scanTimer); scanTimer = null; }
@@ -161,6 +167,14 @@ function pollScan() {
         fl.textContent = '失败清单：' + fails.slice(0, 20).map(function (x) { return x.path + (x.why ? ' — ' + x.why : ''); }).join('；') + (fails.length > 20 ? '；…共 ' + fails.length + ' 个' : '');
       } else { rb.style.display = 'none'; fl.style.display = 'none'; }
       if (s.lastSummary) scanStat(s.lastSummary, (s.fail && !s.ok) ? 'err' : 'ok');
+      /* v1.10：列出扫描时无法读取的云盘目录（已跳过，不影响其余目录） */
+      var dfails = s.dirFail || [];
+      if (dfails.length) {
+        fl.style.display = '';
+        fl.textContent = (fl.textContent ? fl.textContent + ' ｜ ' : '') + '无法读取的目录（' + dfails.length + '）：' +
+          dfails.slice(0, 8).map(function (x) { return x.path + (x.why ? ' — ' + x.why : ''); }).join('；') +
+          (dfails.length > 8 ? '；…共 ' + dfails.length + ' 个' : '');
+      }
     }
   }).catch(function () {});
 }
