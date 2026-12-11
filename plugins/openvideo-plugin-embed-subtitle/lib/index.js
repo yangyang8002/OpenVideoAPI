@@ -635,12 +635,18 @@ module.exports = {
                         st.done++;
                         if (r.extracted) st.extracted += r.extracted;
                         else if (r.skipped || r.clean) st.skipped++;
-                    } catch (e) { st.done++; st.failed++; }
+                    } catch (e) {
+                        st.done++;
+                        /* v1.5.5：主动停止时被中止的探测属于预期结果，不计入"失败" */
+                        if (abortRequested || st.stopRequested) st.skipped++;
+                        else st.failed++;
+                    }
                 }
                 st.lastSummary = stopped
                     ? '已停止：完成 ' + st.done + '/' + st.total + '，提取 ' + st.extracted + ' 条，跳过 ' + st.skipped + '，失败 ' + st.failed
                     : '完成：共 ' + st.total + ' 个视频，提取 ' + st.extracted + ' 条，跳过 ' + st.skipped + '，失败 ' + st.failed;
-                tasksSvc.finish(t.id, (st.failed && !st.extracted) ? 'fail' : 'done', st.lastSummary, 100);
+                /* v1.5.5：手动停止属于正常结束，不应显示为"失败"（原实现会因个别视频失败而标红） */
+                tasksSvc.finish(t.id, (stopped || !st.failed || st.extracted) ? 'done' : 'fail', st.lastSummary, 100);
                 ctx.logger.info('embed-sub', '全量扫描' + st.lastSummary);
             } catch (e) {
                 st.lastSummary = '全量扫描出错: ' + (e.message || e);
