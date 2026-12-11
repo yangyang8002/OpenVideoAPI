@@ -5,68 +5,230 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>内封字幕分析</title>
 <style>
-  body { font-family: system-ui, sans-serif; background: #0f1115; color: #e8e8ea; max-width: 1080px; margin: 30px auto; padding: 0 16px; }
-  .card { background: #171a21; border: 1px solid #2a2f3a; border-radius: 12px; padding: 14px 18px; margin-bottom: 14px; }
-  h1 { font-size: 18px; margin-bottom: 4px; }
-  h2 { font-size: 12px; color: #9aa3b2; font-weight: normal; margin-top: 0; }
-  table { width: 100%; border-collapse: collapse; font-size: 12px; }
-  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #232833; vertical-align: top; }
-  th { color: #9aa3b2; font-weight: normal; }
-  .url { max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; vertical-align: middle; }
-  button { background: #2563eb; color: #fff; border: 0; border-radius: 6px; padding: 4px 10px; font-size: 12px; cursor: pointer; margin-right: 6px; }
-  button.gray { background: #374151; }
-  .chip { display: inline-block; border-radius: 4px; padding: 1px 6px; font-size: 11px; margin-right: 4px; }
-  .ok { color: #3ecf8e; } .warn { color: #f59e0b; } .err { color: #ef4444; }
-  .tracks { margin-top: 8px; }
-  .subs span { display: inline-block; background: #0c0e12; border: 1px solid #2a2f3a; border-radius: 4px; padding: 2px 8px; margin: 2px 4px 2px 0; font-size: 11px; }
+/* ============================================================
+   MD3 (Material Design 3) —— 与主后台共用设计令牌
+   内嵌在后台 iframe 时自动继承父文档主题变量；单独打开用内置深色兜底。
+   ============================================================ */
+:root {
+    --bg: #080810; --sidebar: #0c0c18;
+    --surface: #111122; --surface2: #16162a;
+    --border: rgba(255,255,255,.08);
+    --text: #e4e4f0; --text2: #8e8ea8; --text3: #5c5c78;
+    --primary: #a78bfa; --primary2: #7c5cfc; --accent: #62d5ff;
+    --danger: #ff4d6a; --success: #34d399; --warn: #f59e0b;
+    --radius: 12px; --radius-sm: 8px; --radius-lg: 16px;
+
+    --md-primary-container: color-mix(in srgb, var(--primary) 26%, var(--surface));
+    --md-on-primary-container: var(--primary);
+    --md-secondary-container: color-mix(in srgb, var(--accent) 22%, var(--surface));
+    --md-error-container: color-mix(in srgb, var(--danger) 20%, var(--surface));
+    --md-success-container: color-mix(in srgb, var(--success) 20%, var(--surface));
+    --md-warn-container: color-mix(in srgb, var(--warn) 20%, var(--surface));
+    --md-surface-container: var(--surface);
+    --md-surface-container-high: var(--surface2);
+    --md-on-surface: var(--text);
+    --md-on-surface-variant: var(--text2);
+    --md-outline: color-mix(in srgb, var(--text3) 55%, transparent);
+    --md-outline-variant: var(--border);
+
+    --md-shape-xs: 4px; --md-shape-sm: 8px; --md-shape-md: 12px;
+    --md-shape-lg: 16px; --md-shape-xl: 28px; --md-shape-full: 999px;
+
+    --md-elev-1: 0 1px 2px rgba(0,0,0,.30), 0 1px 3px 1px rgba(0,0,0,.15);
+    --md-elev-2: 0 1px 2px rgba(0,0,0,.30), 0 2px 6px 2px rgba(0,0,0,.15);
+
+    --md-ease-standard: cubic-bezier(.2,0,0,1);
+    --md-ease-emphasized: cubic-bezier(.05,.7,.1,1);
+    --md-dur-short: 150ms; --md-dur-med: 250ms;
+
+    --md-type-title-l: 22px; --md-type-title-m: 16px; --md-type-title-s: 14px;
+    --md-type-body-m: 14px; --md-type-body-s: 12px;
+    --md-type-label-l: 14px; --md-type-label-m: 12px; --md-type-label-s: 11px;
+
+    color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+    background: transparent; color: var(--md-on-surface);
+    font-family: "MiSans", system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: var(--md-type-body-m); line-height: 1.55;
+    padding: 14px 16px 22px;
+    -webkit-font-smoothing: antialiased;
+}
+::selection { background: color-mix(in srgb, var(--primary) 38%, transparent); }
+
+.app-head { display: flex; align-items: center; gap: 12px; padding: 2px 2px 12px; }
+.app-head .mark {
+    width: 38px; height: 38px; flex: 0 0 38px; border-radius: var(--md-shape-md);
+    display: grid; place-items: center;
+    background: var(--md-primary-container); color: var(--md-on-primary-container);
+    box-shadow: var(--md-elev-1);
+}
+.app-head .mark svg { width: 21px; height: 21px; }
+.app-head h1 { font-size: var(--md-type-title-l); font-weight: 600; margin: 0; }
+.app-head .sub { font-size: var(--md-type-body-s); color: var(--md-on-surface-variant); margin-top: 2px; }
+
+.card {
+    background: var(--md-surface-container);
+    border: 1px solid var(--md-outline-variant);
+    border-radius: var(--md-shape-lg);
+    padding: 16px 18px; margin-bottom: 14px;
+    box-shadow: var(--md-elev-1);
+}
+
+button {
+    font-family: inherit; font-size: var(--md-type-label-l); font-weight: 500;
+    border: 0; cursor: pointer; position: relative; overflow: hidden;
+    border-radius: var(--md-shape-full);
+    padding: 9px 20px; display: inline-flex; align-items: center; gap: 7px;
+    transition: background var(--md-dur-short) var(--md-ease-standard),
+                box-shadow var(--md-dur-short) var(--md-ease-standard),
+                transform var(--md-dur-short) var(--md-ease-standard);
+    background: var(--md-secondary-container); color: var(--accent);
+}
+button:hover { background: color-mix(in srgb, var(--accent) 30%, var(--surface)); }
+button:active { transform: scale(.97); }
+button:focus-visible { outline: 3px solid color-mix(in srgb, var(--primary) 60%, transparent); outline-offset: 2px; }
+button:disabled { opacity: .38; cursor: not-allowed; }
+button.gray { background: transparent; color: var(--md-on-surface-variant); border: 1px solid var(--md-outline); }
+button.gray:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+button.sm { padding: 7px 14px; font-size: var(--md-type-label-m); }
+td button { padding: 6px 14px; font-size: var(--md-type-label-m); background: var(--md-primary-container); color: var(--md-on-primary-container); }
+td button:hover { background: color-mix(in srgb, var(--primary) 34%, var(--surface)); }
+td button + button { margin-left: 6px; }
+
+.toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.msg { font-size: var(--md-type-body-s); color: var(--md-on-surface-variant); }
+.msg.ok { color: var(--success); } .msg.err { color: var(--danger); } .msg.warn { color: var(--warn); }
+
+.tbl-wrap { margin-top: 12px; border-radius: var(--md-shape-md); overflow: hidden; border: 1px solid var(--md-outline-variant); }
+table { width: 100%; border-collapse: collapse; font-size: var(--md-type-body-s); }
+thead th {
+    text-align: left; padding: 10px 14px; font-weight: 500; font-size: var(--md-type-label-m);
+    color: var(--md-on-surface-variant); background: var(--md-surface-container-high);
+    position: sticky; top: 0; letter-spacing: .2px;
+}
+tbody td { padding: 9px 14px; border-top: 1px solid var(--md-outline-variant); vertical-align: top; }
+tbody tr { transition: background var(--md-dur-short) var(--md-ease-standard); }
+tbody tr:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.url { max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; vertical-align: middle; color: var(--md-on-surface-variant); }
+
+/* MD3 chips（字幕标签） */
+.chip {
+    display: inline-block; border-radius: var(--md-shape-full);
+    padding: 1px 9px; font-size: var(--md-type-label-s); margin: 2px 5px 2px 0;
+    background: var(--md-primary-container); color: var(--md-on-primary-container);
+}
+.chip.ok { background: var(--md-success-container); color: var(--success); }
+.chip.warn { background: var(--md-warn-container); color: var(--warn); }
+.chip.err { background: var(--md-error-container); color: var(--danger); }
+
+.subs span {
+    display: inline-block; background: var(--md-secondary-container); color: var(--accent);
+    border-radius: var(--md-shape-full); padding: 1px 9px; margin: 2px 5px 2px 0;
+    font-size: var(--md-type-label-s);
+}
+.ok { color: var(--success); } .warn { color: var(--warn); } .err { color: var(--danger); }
+.tracks { margin-top: 4px; }
+.empty-state { padding: 26px 12px; text-align: center; color: var(--text3); font-size: var(--md-type-body-s); }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--text3) 45%, transparent);
+    border-radius: var(--md-shape-full); border: 2px solid transparent; background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--text3) 70%, transparent); background-clip: padding-box; }
 </style>
 </head>
 <body>
-<h1>embed-subtitle · 视频字幕分析面板</h1>
-<h2>逐视频 ffprobe 检测内封字幕轨道 · 一键提取入字幕库 · 查看已关联字幕</h2>
-<div class="card">
-  <button class="gray" id="btn-refresh">刷新列表</button> <span id="stat" class="warn">加载中...</span>
-  <div id="tbl" style="margin-top:10px"></div>
+<div class="app-head">
+  <div class="mark" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15h4M7 11h10M7 7h10"/>
+    </svg>
+  </div>
+  <div>
+    <h1>内封字幕分析</h1>
+    <div class="sub">逐视频 ffprobe 检测内封字幕轨道 · 一键提取入字幕库 · 查看已关联字幕</div>
+  </div>
 </div>
+
+<div class="card">
+  <div class="toolbar">
+    <button class="sm" id="btn-refresh">刷新列表</button>
+    <span id="stat" class="msg warn">加载中…</span>
+  </div>
+  <div id="tbl" class="tbl-wrap" style="display:none"></div>
+</div>
+
 <script>
+/* ---- MD3 令牌桥：内嵌在后台 iframe 时继承后台当前主题 ---- */
+(function () {
+  try {
+    if (window.parent && window.parent !== window && window.parent.document) {
+      var pcs = window.parent.getComputedStyle(window.parent.document.documentElement);
+      var names = ['bg','sidebar','surface','surface2','border','text','text2','text3',
+                   'primary','primary2','accent','danger','success','warn',
+                   'radius','radius-sm','radius-lg'];
+      var root = document.documentElement;
+      for (var i = 0; i < names.length; i++) {
+        var v = pcs.getPropertyValue('--' + names[i]);
+        if (v && v.trim()) root.style.setProperty('--' + names[i], v.trim());
+      }
+      var pbg = pcs.getPropertyValue('--bg').trim();
+      var light = /^#f|^#e|^#fff|^rgb\(2[0-9][0-9]/i.test(pbg);
+      root.style.setProperty('color-scheme', light ? 'light' : 'dark');
+    }
+  } catch (e) {}
+})();
+
 var VIDEOS = [];
 var LN = { sc: '简体中文', chs: '简体中文', 'zh-cn': '简体中文', 'zh-hans': '简体中文', zh: '简体中文', tc: '繁體中文', cht: '繁體中文', 'zh-tw': '繁體中文', 'zh-hk': '繁體中文', 'zh-hant': '繁體中文', en: 'English', eng: 'English', ja: '日本語', jpn: '日本語', ko: '한국어', kor: '한국어', fr: 'Français', de: 'Deutsch', es: 'Español', pt: 'Português', it: 'Italiano', ru: 'Русский', ar: 'العربية', th: 'ไทย', vi: 'Tiếng Việt' };
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function setStat(t, cls) { var el = document.getElementById('stat'); el.textContent = t; el.className = 'msg ' + (cls || ''); }
 function loadVideos() {
-  document.getElementById('stat').textContent = '加载中...';
+  setStat('加载中…', 'warn');
   fetch('/api/plugin/embed-sub/videos').then(function (r) { return r.json(); }).then(function (d) {
-    if (d.code !== 0) { document.getElementById('stat').textContent = '加载失败: ' + (d.msg || ''); return; }
+    if (d.code !== 0) { setStat('加载失败: ' + (d.msg || ''), 'err'); return; }
     VIDEOS = d.data.videos || [];
-    document.getElementById('stat').textContent = VIDEOS.length + ' 个视频';
-    document.getElementById('tbl').innerHTML = '<table><tr><th>vid</th><th>视频地址</th><th>已关联字幕</th><th>操作</th></tr>' +
+    var withSubs = VIDEOS.filter(function (v) { return v.subCount > 0; }).length;
+    setStat(VIDEOS.length + ' 个视频 · ' + withSubs + ' 个已有字幕', 'ok');
+    var wrap = document.getElementById('tbl');
+    wrap.style.display = '';
+    wrap.innerHTML = '<table><thead><tr><th style="width:110px">vid</th><th>视频地址</th><th style="width:38%">已关联字幕</th><th style="width:110px">操作</th></tr></thead><tbody>' +
       VIDEOS.map(function (v, i) {
-        return '<tr><td>' + esc(v.vid) + '</td>' +
-          '<td><span class="url" title="' + esc(v.url) + '">' + esc(v.url) + '</span></td>' +
+        return '<tr><td style="font-family:ui-monospace,monospace;color:var(--text3)">' + esc(v.vid) + '</td>' +
+          '<td><span class="url" title="' + esc(v.url) + '">' + esc(decodeURIComponentSafe(v.url)) + '</span></td>' +
           '<td class="subs">' + (v.subs && v.subs.length ? v.subs.map(function (s) { var ln = LN[String(s.lang || '').toLowerCase()] || s.lang || s.name || s.id; var tr = String(s.source || '').indexOf('embed:') === 0 ? ' · 内封轨' + esc(s.source.slice(6)) : ''; return '<span>' + esc(ln) + tr + '</span>'; }).join('') : '<span class="warn">无</span>') + '</td>' +
-          '<td><button data-i="' + i + '" data-act="ana">分析</button></td></tr>' +
+          '<td style="white-space:nowrap"><button data-i="' + i + '" data-act="ana">分析</button></td></tr>' +
           '<tr id="row-' + i + '" style="display:none"><td colspan="4" class="tracks" id="cell-' + i + '"></td></tr>';
-      }).join('') + '</table>';
-  }).catch(function () { document.getElementById('stat').textContent = '加载失败'; });
+      }).join('') + '</tbody></table>';
+  }).catch(function () { setStat('加载失败', 'err'); });
+}
+function decodeURIComponentSafe(u) {
+  try { var s = String(u); var i = s.indexOf('/d/'); return i >= 0 ? decodeURIComponent(s.slice(i + 3).split('?')[0]) : s; } catch (e) { return u; }
 }
 function analyze(i) {
   var v = VIDEOS[i], cell = document.getElementById('cell-' + i), row = document.getElementById('row-' + i);
   if (row.style.display !== 'none') { row.style.display = 'none'; return; }
-  row.style.display = ''; cell.innerHTML = '<span class="warn">检测中（远程文件可能需要数十秒）...</span>';
+  row.style.display = ''; cell.innerHTML = '<span class="warn">检测中（远程文件可能需要数十秒）…</span>';
   fetch('/api/plugin/embed-sub/detect', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file: v.url }) })
     .then(function (r) { return r.json(); }).then(function (d) {
       if (d.code !== 0) { cell.innerHTML = '<span class="err">' + esc(d.msg || '检测失败') + '</span>'; return; }
       var st = d.data.streams || [], txt = st.filter(function (s) { return s.text; });
       if (!st.length) { cell.innerHTML = '<span class="warn">无字幕轨道</span>'; return; }
-      var html = '<table><tr><th>轨道</th><th>编码</th><th>语言</th><th>标题</th><th>类型</th></tr>' +
-        st.map(function (s) { return '<tr><td>' + esc(s.index) + '</td><td>' + esc(s.codec || '') + '</td><td>' + esc(s.language || '') + '</td><td>' + esc(s.title || '') + '</td><td>' + (s.text ? '<span class="chip ok">文本</span>' : '<span class="chip warn">图形</span>') + '</td></tr>'; }).join('') + '</table>';
-      if (txt.length) html += '<div style="margin-top:8px"><button data-i="' + i + '" data-act="ext">提取全部 ' + txt.length + ' 条文本轨道</button> <span id="ex-' + i + '" class="warn"></span></div>';
-      else html += '<div class="warn" style="margin-top:8px">无文本轨道（图形字幕无法提取为文本）</div>';
+      var html = '<table><thead><tr><th>轨道</th><th>编码</th><th>语言</th><th>标题</th><th>类型</th></tr></thead><tbody>' +
+        st.map(function (s) { return '<tr><td>' + esc(s.index) + '</td><td>' + esc(s.codec || '') + '</td><td>' + esc(LN[String(s.language||'').toLowerCase()] || s.language || '—') + '</td><td>' + esc(s.title || '') + '</td><td>' + (s.text ? '<span class="chip ok">文本</span>' : '<span class="chip warn">图形</span>') + '</td></tr>'; }).join('') + '</tbody></table>';
+      if (txt.length) html += '<div style="margin-top:10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap"><button data-i="' + i + '" data-act="ext">提取全部 ' + txt.length + ' 条文本轨道</button> <span id="ex-' + i + '" class="msg warn"></span></div>';
+      else html += '<div class="msg warn" style="margin-top:8px">无文本轨道（图形字幕无法提取为文本）</div>';
       cell.innerHTML = html;
     }).catch(function () { cell.innerHTML = '<span class="err">检测失败</span>'; });
 }
 function extractAll(i) {
   var v = VIDEOS[i], el = document.getElementById('ex-' + i);
-  if (el) el.textContent = '提取中（大文件可能需要数分钟）...';
+  if (el) el.textContent = '提取中（大文件可能需要数分钟）…';
   fetch('/api/plugin/embed-sub/detect', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file: v.url }) })
     .then(function (r) { return r.json(); }).then(function (d) {
       if (d.code !== 0) { if (el) el.textContent = d.msg || '检测失败'; return null; }

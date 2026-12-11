@@ -5,43 +5,254 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OpenList 文件浏览</title>
 <style>
-  body { font-family: system-ui, sans-serif; background: #0f1115; color: #e8e8ea; max-width: 1080px; margin: 30px auto; padding: 0 16px; }
-  .card { background: #171a21; border: 1px solid #2a2f3a; border-radius: 12px; padding: 14px 18px; margin-bottom: 14px; }
-  h1 { font-size: 18px; margin-bottom: 4px; }
-  h2 { font-size: 12px; color: #9aa3b2; font-weight: normal; margin-top: 0; }
-  .crumbs { font-size: 12px; margin: 8px 0; color: #9aa3b2; word-break: break-all; }
-  .crumbs a { color: #60a5fa; cursor: pointer; text-decoration: none; padding: 1px 5px; border-radius: 4px; }
-  .crumbs a:hover { background: #1f2937; }
-  table { width: 100%; border-collapse: collapse; font-size: 12px; }
-  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #232833; }
-  th { color: #9aa3b2; font-weight: normal; }
-  td.name { cursor: pointer; max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  td.name.dir { color: #60a5fa; }
-  button { background: #2563eb; color: #fff; border: 0; border-radius: 6px; padding: 3px 9px; font-size: 11px; cursor: pointer; margin: 0 3px; }
-  button.gray { background: #374151; }
-  .vext { display: inline-block; border: 1px solid #2a2f3a; border-radius: 4px; padding: 0 5px; font-size: 10px; color: #3ecf8e; }
-  .msg { font-size: 13px; } .ok { color: #3ecf8e; } .err { color: #ef4444; } .warn { color: #f59e0b; }
+/* ============================================================
+   MD3 (Material Design 3) —— 与主后台共用设计令牌
+   面板通常以 iframe 内嵌在后台里：启动时从父文档读取后台当前主题的
+   CSS 变量并覆盖本地 :root，因此换任何主题/明暗模式都自动跟随；
+   直接单独打开时使用下方内置的 MD3 深色兜底。
+   ============================================================ */
+:root {
+    /* 兜底：MD3 深色（与后台 bilibili 主题同族） */
+    --bg: #080810; --sidebar: #0c0c18;
+    --surface: #111122; --surface2: #16162a;
+    --border: rgba(255,255,255,.08);
+    --text: #e4e4f0; --text2: #8e8ea8; --text3: #5c5c78;
+    --primary: #a78bfa; --primary2: #7c5cfc; --accent: #62d5ff;
+    --danger: #ff4d6a; --success: #34d399; --warn: #f59e0b;
+    --radius: 12px; --radius-sm: 8px; --radius-lg: 16px;
+
+    /* MD3 色彩角色 */
+    --md-primary-container: color-mix(in srgb, var(--primary) 26%, var(--surface));
+    --md-on-primary-container: var(--primary);
+    --md-secondary-container: color-mix(in srgb, var(--accent) 22%, var(--surface));
+    --md-error-container: color-mix(in srgb, var(--danger) 20%, var(--surface));
+    --md-success-container: color-mix(in srgb, var(--success) 20%, var(--surface));
+    --md-warn-container: color-mix(in srgb, var(--warn) 20%, var(--surface));
+    --md-surface-container: var(--surface);
+    --md-surface-container-high: var(--surface2);
+    --md-surface-container-highest: color-mix(in srgb, var(--surface2) 76%, #fff);
+    --md-on-surface: var(--text);
+    --md-on-surface-variant: var(--text2);
+    --md-outline: color-mix(in srgb, var(--text3) 55%, transparent);
+    --md-outline-variant: var(--border);
+
+    /* MD3 形状 */
+    --md-shape-xs: 4px; --md-shape-sm: 8px; --md-shape-md: 12px;
+    --md-shape-lg: 16px; --md-shape-xl: 28px; --md-shape-full: 999px;
+
+    /* MD3 elevation */
+    --md-elev-1: 0 1px 2px rgba(0,0,0,.30), 0 1px 3px 1px rgba(0,0,0,.15);
+    --md-elev-2: 0 1px 2px rgba(0,0,0,.30), 0 2px 6px 2px rgba(0,0,0,.15);
+    --md-elev-3: 0 4px 8px 3px rgba(0,0,0,.15), 0 1px 3px rgba(0,0,0,.30);
+
+    /* MD3 动效 */
+    --md-ease-standard: cubic-bezier(.2,0,0,1);
+    --md-ease-emphasized: cubic-bezier(.05,.7,.1,1);
+    --md-dur-short: 150ms; --md-dur-med: 250ms; --md-dur-long: 350ms;
+
+    /* MD3 字阶 */
+    --md-type-headline-s: 24px; --md-type-title-l: 22px; --md-type-title-m: 16px;
+    --md-type-title-s: 14px; --md-type-body-l: 16px; --md-type-body-m: 14px;
+    --md-type-body-s: 12px; --md-type-label-l: 14px; --md-type-label-m: 12px;
+    --md-type-label-s: 11px;
+
+    color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+    background: transparent;
+    color: var(--md-on-surface);
+    font-family: "MiSans", system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: var(--md-type-body-m);
+    line-height: 1.55;
+    padding: 14px 16px 22px;
+    -webkit-font-smoothing: antialiased;
+}
+::selection { background: color-mix(in srgb, var(--primary) 38%, transparent); }
+
+/* ---------- 顶部标题（对应 MD3 top app bar 的标题区） ---------- */
+.app-head { display: flex; align-items: center; gap: 12px; padding: 2px 2px 12px; }
+.app-head .mark {
+    width: 38px; height: 38px; flex: 0 0 38px; border-radius: var(--md-shape-md);
+    display: grid; place-items: center;
+    background: var(--md-primary-container); color: var(--md-on-primary-container);
+    box-shadow: var(--md-elev-1);
+}
+.app-head .mark svg { width: 21px; height: 21px; }
+.app-head .titles { min-width: 0; }
+.app-head h1 { font-size: var(--md-type-title-l); font-weight: 600; margin: 0; letter-spacing: .1px; }
+.app-head .sub { font-size: var(--md-type-body-s); color: var(--md-on-surface-variant); margin-top: 2px; }
+
+/* ---------- MD3 卡片 ---------- */
+.card {
+    background: var(--md-surface-container);
+    border: 1px solid var(--md-outline-variant);
+    border-radius: var(--md-shape-lg);
+    padding: 16px 18px;
+    margin-bottom: 14px;
+    box-shadow: var(--md-elev-1);
+}
+
+/* ---------- 面包屑（MD3 chips 风格） ---------- */
+.crumbs { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; font-size: var(--md-type-body-s); margin: 0 0 12px; color: var(--md-on-surface-variant); }
+.crumbs a {
+    color: var(--md-on-primary-container); cursor: pointer; text-decoration: none;
+    padding: 4px 9px; border-radius: var(--md-shape-full);
+    background: var(--md-primary-container);
+    transition: background var(--md-dur-short) var(--md-ease-standard), transform var(--md-dur-short) var(--md-ease-standard);
+    white-space: nowrap;
+}
+.crumbs a:hover { background: color-mix(in srgb, var(--primary) 34%, var(--surface)); }
+.crumbs a:active { transform: scale(.97); }
+.crumbs .sep { opacity: .45; padding: 0 1px; }
+.crumbs .cur { opacity: .7; padding: 4px 4px; }
+
+/* ---------- MD3 按钮体系 ---------- */
+button {
+    font-family: inherit; font-size: var(--md-type-label-l); font-weight: 500;
+    border: 0; cursor: pointer; position: relative; overflow: hidden;
+    border-radius: var(--md-shape-full);
+    padding: 9px 20px; display: inline-flex; align-items: center; gap: 7px;
+    transition: background var(--md-dur-short) var(--md-ease-standard),
+                box-shadow var(--md-dur-short) var(--md-ease-standard),
+                transform var(--md-dur-short) var(--md-ease-standard),
+                opacity var(--md-dur-short) var(--md-ease-standard);
+    /* 默认 = MD3 filled tonal button */
+    background: var(--md-secondary-container); color: var(--accent);
+}
+button:hover { background: color-mix(in srgb, var(--accent) 30%, var(--surface)); }
+button:active { transform: scale(.97); }
+button:focus-visible { outline: 3px solid color-mix(in srgb, var(--primary) 60%, transparent); outline-offset: 2px; }
+button:disabled { opacity: .38; cursor: not-allowed; transform: none; }
+button.primary { background: var(--primary); color: var(--md-on-primary, #fff); box-shadow: var(--md-elev-1); }
+button.primary:hover { background: color-mix(in srgb, var(--primary) 88%, #fff); box-shadow: var(--md-elev-2); }
+button.gray { background: transparent; color: var(--md-on-surface-variant); border: 1px solid var(--md-outline); }
+button.gray:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+button.sm { padding: 7px 14px; font-size: var(--md-type-label-m); }
+/* 表格内联小按钮 */
+td button {
+    padding: 6px 14px; font-size: var(--md-type-label-m);
+    background: var(--md-primary-container); color: var(--md-on-primary-container);
+}
+td button:hover { background: color-mix(in srgb, var(--primary) 34%, var(--surface)); }
+td button + button { margin-left: 6px; }
+
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 4px; }
+
+/* ---------- 状态文字 / snackbar ---------- */
+.msg { font-size: var(--md-type-body-s); color: var(--md-on-surface-variant); }
+.msg.ok { color: var(--success); }
+.msg.err { color: var(--danger); }
+.msg.warn { color: var(--warn); }
+#stat { margin-top: 10px; }
+#scanStat { font-size: var(--md-type-body-s); }
+
+/* ---------- MD3 线性进度条 ---------- */
+.progress {
+    height: 4px; border-radius: var(--md-shape-full); overflow: hidden;
+    background: color-mix(in srgb, var(--primary) 22%, var(--surface));
+    margin-top: 12px;
+}
+.progress > i {
+    display: block; height: 100%; width: 0%; border-radius: inherit;
+    background: var(--primary);
+    transition: width var(--md-dur-med) var(--md-ease-emphasized), background var(--md-dur-med) linear;
+}
+
+/* ---------- MD3 数据表 ---------- */
+.tbl-wrap { margin-top: 12px; border-radius: var(--md-shape-md); overflow: hidden; border: 1px solid var(--md-outline-variant); }
+table { width: 100%; border-collapse: collapse; font-size: var(--md-type-body-s); }
+thead th {
+    text-align: left; padding: 10px 14px; font-weight: 500; font-size: var(--md-type-label-m);
+    color: var(--md-on-surface-variant); background: var(--md-surface-container-high);
+    position: sticky; top: 0; letter-spacing: .2px;
+}
+tbody td { padding: 9px 14px; border-top: 1px solid var(--md-outline-variant); vertical-align: middle; }
+tbody tr { transition: background var(--md-dur-short) var(--md-ease-standard); }
+tbody tr:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+td.name { cursor: pointer; max-width: 430px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+td.name.dir { color: var(--accent); font-weight: 500; }
+td.name:hover { text-decoration: underline; text-underline-offset: 2px; }
+
+/* 扩展名 chip */
+.vext {
+    display: inline-block; margin-left: 6px; padding: 1px 8px;
+    border-radius: var(--md-shape-full); font-size: var(--md-type-label-s);
+    background: var(--md-success-container); color: var(--success);
+    text-transform: lowercase; letter-spacing: .3px;
+}
+
+/* 失败清单 */
+#failList {
+    margin-top: 10px; padding: 10px 14px; border-radius: var(--md-shape-md);
+    background: var(--md-error-container); color: var(--danger);
+    font-size: var(--md-type-body-s); word-break: break-all; line-height: 1.6;
+}
+
+.empty-state { padding: 26px 12px; text-align: center; color: var(--text3); font-size: var(--md-type-body-s); }
+
+/* 滚动条（MD3 细滚动条） */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+    background: color-mix(in srgb, var(--text3) 45%, transparent);
+    border-radius: var(--md-shape-full); border: 2px solid transparent; background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--text3) 70%, transparent); background-clip: padding-box; }
 </style>
 </head>
 <body>
-<h1>openlist · 网盘文件浏览</h1>
-<h2>浏览 OpenList 目录树 · 注册视频到播放库（自动触发内封字幕扫描） · 复制播放链接</h2>
+<div class="app-head">
+  <div class="mark" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+    </svg>
+  </div>
+  <div class="titles">
+    <h1>OpenList 网盘</h1>
+    <div class="sub">浏览目录 · 注册视频到播放库（自动触发内封字幕扫描）· 复制播放链接</div>
+  </div>
+</div>
+
 <div class="card">
-  <div class="crumbs" id="crumbs">/</div>
-  <div style="margin:6px 0 2px">
-    <button id="upBtn" class="gray" onclick="goUp()" style="display:none">⬆ 上一级</button>
-    <button id="scanBtn" onclick="scanFolder()">扫描此文件夹（含子目录）</button>
+  <div class="crumbs" id="crumbs"><span class="cur">/</span></div>
+  <div class="toolbar">
+    <button id="upBtn" class="gray sm" onclick="goUp()" style="display:none">⬆ 上一级</button>
+    <button id="scanBtn" class="primary" onclick="scanFolder()">扫描此文件夹（含子目录）</button>
     <button id="pauseBtn" class="gray" onclick="scanPauseToggle()" style="display:none">暂停</button>
     <button id="stopBtn" class="gray" onclick="scanControl('stop')" style="display:none">停止扫描</button>
     <button id="retryBtn" onclick="retryScan()" style="display:none">重试失败项</button>
-    <span class="msg" id="scanStat" style="margin-left:6px"></span>
+    <span class="msg warn" id="scanStat"></span>
   </div>
-  <div id="scanBar" style="display:none;margin:6px 0 0;height:6px;border-radius:3px;background:rgba(59,130,246,.18);overflow:hidden"><div id="scanBarFill" style="height:100%;width:0%;background:#3b82f6;border-radius:3px;transition:width .3s"></div></div>
-  <div id="failList" style="display:none;margin:6px 0 0;font-size:11px;color:#ef4444;word-break:break-all"></div>
-  <div class="msg" id="stat">加载中...</div>
-  <div id="tbl" style="margin-top:8px"></div>
+  <div class="progress" id="scanBar" style="display:none"><i id="scanBarFill"></i></div>
+  <div id="failList" style="display:none"></div>
+  <div class="msg" id="stat">加载中…</div>
+  <div class="tbl-wrap" id="tbl" style="display:none"></div>
 </div>
+
 <script>
+/* ---- MD3 令牌桥：内嵌在后台 iframe 时，继承父文档当前主题的 CSS 变量 ---- */
+(function () {
+  try {
+    if (window.parent && window.parent !== window && window.parent.document) {
+      var pcs = window.parent.getComputedStyle(window.parent.document.documentElement);
+      var names = ['bg','sidebar','surface','surface2','border','text','text2','text3',
+                   'primary','primary2','accent','danger','success','warn',
+                   'radius','radius-sm','radius-lg'];
+      var root = document.documentElement;
+      for (var i = 0; i < names.length; i++) {
+        var v = pcs.getPropertyValue('--' + names[i]);
+        if (v && v.trim()) root.style.setProperty('--' + names[i], v.trim());
+      }
+      /* 同步明暗模式（父文档若是浅色主题，面板也用浅色） */
+      var pbg = pcs.getPropertyValue('--bg').trim();
+      var light = /^#f|^#e|^#fff|^rgb\(2[0-9][0-9]/i.test(pbg);
+      root.style.setProperty('color-scheme', light ? 'light' : 'dark');
+    }
+  } catch (e) { /* 跨域或独立打开：使用内置 MD3 兜底 */ }
+})();
+
 var VEXT = ['mp4','mkv','webm','avi','mov','flv','ts','m3u8','wmv','mpg','mpeg'];
 var CWD = '/';
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -54,8 +265,9 @@ function copyText(s, done) {
 function extOf(n) { var i = String(n).lastIndexOf('.'); return i > 0 ? String(n).slice(i + 1).toLowerCase() : ''; }
 function loadStatus() {
   fetch('/api/plugin/openlist/status').then(function (r) { return r.json(); }).then(function (d) {
-    if (d.code !== 0 || !(d.data && d.data.configured)) {
-      toast('未配置：请在后台 插件 → openlist 设置中填写 baseUrl' + (d.data && d.data.base ? '' : ''), true);
+    if (d.code !== 0) { toast(d.msg || '读取配置失败', true); return; }
+    if (!(d.data && d.data.configured)) {
+      toast('未配置：请在后台 插件 → openlist 设置中填写 baseUrl', true);
       return;
     }
     listPath('/', true);
@@ -64,30 +276,37 @@ function loadStatus() {
 function listPath(p, fromPop) {
   CWD = p || '/';
   if (!fromPop) navPush(CWD);
-  toast('加载中...');
+  toast('加载中…');
   fetch('/api/plugin/openlist/list', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: CWD }) })
     .then(function (r) { return r.json(); }).then(function (d) {
       if (d.code !== 0) { toast(d.msg || '读取失败', true); return; }
       var parts = CWD.split('/').filter(Boolean);
       var cr = '<a data-p="/">/</a>';
-      var acc = '';
-      for (var i = 0; i < parts.length; i++) { acc += '/' + parts[i]; cr += ' <a data-p="' + esc(acc) + '">' + esc(parts[i]) + '</a> /'; }
+      for (var i = 0; i < parts.length; i++) {
+        var acc = '/' + parts.slice(0, i + 1).join('/');
+        if (i === parts.length - 1) cr += '<span class="sep">/</span><span class="cur">' + esc(parts[i]) + '</span>';
+        else cr += '<span class="sep">/</span><a data-p="' + esc(acc) + '">' + esc(parts[i]) + '</a>';
+      }
       document.getElementById('crumbs').innerHTML = cr;
       var up = document.getElementById('upBtn');
       if (CWD && CWD !== '/') { up.style.display = ''; up.title = '返回 ' + parentPath(CWD); } else { up.style.display = 'none'; up.title = ''; }
       var rows = [];
-      d.data.dirs.forEach(function (x) { rows.push('<tr><td class="name dir" data-d="' + esc(x.name) + '">📁 ' + esc(x.name) + '</td><td>—</td><td></td></tr>'); });
+      d.data.dirs.forEach(function (x) {
+        rows.push('<tr><td class="name dir" data-d="' + esc(x.name) + '">📁 ' + esc(x.name) + '</td><td style="color:var(--text3)">—</td><td></td></tr>');
+      });
       d.data.files.forEach(function (x) {
         var e = extOf(x.name), v = VEXT.indexOf(e) >= 0;
         rows.push('<tr><td class="name">' + (v ? '🎬 ' : '📄 ') + esc(x.name) + (e ? ' <span class="vext">' + esc(e) + '</span>' : '') + '</td><td>' + fmtSize(x.size) + '</td>' +
-          '<td>' + (v ? '<button data-l="' + esc(x.name) + '" data-act="play">播放链接</button><button data-l="' + esc(x.name) + '" data-act="reg">注册到库</button>' : '') + '</td></tr>');
+          '<td style="white-space:nowrap">' + (v ? '<button data-l="' + esc(x.name) + '" data-act="play">播放链接</button><button data-l="' + esc(x.name) + '" data-act="reg">注册到库</button>' : '') + '</td></tr>');
       });
-      document.getElementById('tbl').innerHTML = '<table><tr><th>名称</th><th>大小</th><th>操作</th></tr>' + rows.join('') + '</table>';
+      var wrap = document.getElementById('tbl');
+      wrap.style.display = '';
+      wrap.innerHTML = '<table><thead><tr><th>名称</th><th style="width:110px">大小</th><th style="width:210px">操作</th></tr></thead><tbody>' + rows.join('') + '</tbody></table>';
       toast('共 ' + d.data.dirs.length + ' 个目录 · ' + d.data.files.length + ' 个文件');
     }).catch(function () { toast('读取失败', true); });
 }
 function withLink(name, fn) {
-  toast('获取链接中...');
+  toast('获取链接中…');
   var p = (CWD === '/' ? '' : CWD) + '/' + name;
   fetch('/api/plugin/openlist/link', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: p }) })
     .then(function (r) { return r.json(); }).then(function (d) {
@@ -143,23 +362,22 @@ function pollScan() {
       rb.style.display = 'none'; fl.style.display = 'none';
       pb.textContent = s.paused ? '继续' : '暂停';
       var retry = s.mode === 'retry';
-      /* v1.10：收集清单阶段（total 尚未确定）单独显示遍历进度，避免长时间停在 "0/?" */
       if (!retry && (s.phase === 'collect' || !s.total)) {
         bar.style.display = 'none';
         scanStat((s.paused ? '⏸ 已暂停 · ' : '正在收集清单：') + '已扫描 ' + (s.collectDirs || 0) + ' 个目录 · 发现 ' + (s.collectFound || 0) + ' 个视频' + ((s.dirFail && s.dirFail.length) ? ' · 跳过 ' + s.dirFail.length + ' 个' : '') + (s.lastDir ? ' · 📁 ' + s.lastDir : ''), 'warn');
       } else {
-      var base = (s.done || 0) + '/' + (s.total || '?') + (retry ? ' · 恢复 ' : ' · 成功 ') + (s.ok || 0) + (retry ? ' · 仍失败 ' : ' · 失败 ') + (s.fail || 0) + ' · 字幕 ' + (s.subs || 0);
-      var pct = (s.total > 0) ? Math.round((s.done || 0) * 100 / s.total) : 0;
-      bar.style.display = '';
-      fill.style.width = pct + '%';
-      scanStat(s.paused ? '⏸ 已暂停 ' + pct + '% · ' + base : (retry ? '重试中 ' : '扫描中 ') + pct + '% · ' + base + (s.lastDir ? ' · 📁 ' + s.lastDir : '') + (s.lastFile ? ' · ' + s.lastFile : ''), 'warn');
+        var base = (s.done || 0) + '/' + (s.total || '?') + (retry ? ' · 恢复 ' : ' · 成功 ') + (s.ok || 0) + (retry ? ' · 仍失败 ' : ' · 失败 ') + (s.fail || 0) + ' · 字幕 ' + (s.subs || 0);
+        var pct = (s.total > 0) ? Math.round((s.done || 0) * 100 / s.total) : 0;
+        bar.style.display = '';
+        fill.style.width = pct + '%';
+        fill.style.background = 'var(--primary)';
+        scanStat(s.paused ? '⏸ 已暂停 ' + pct + '% · ' + base : (retry ? '重试中 ' : '扫描中 ') + pct + '% · ' + base + (s.lastDir ? ' · 📁 ' + s.lastDir : '') + (s.lastFile ? ' · ' + s.lastFile : ''), 'warn');
       }
       if (!scanTimer) scanTimer = setInterval(pollScan, 2000);
     } else {
       if (scanTimer) { clearInterval(scanTimer); scanTimer = null; }
       btn.disabled = false;
       pb.style.display = 'none'; sb.style.display = 'none';
-      bar.style.display = 'none'; fill.style.width = '0%';
       var fails = s.failed || [];
       if (fails.length) {
         rb.style.display = ''; rb.textContent = '重试失败项（' + fails.length + '）';
@@ -167,13 +385,20 @@ function pollScan() {
         fl.textContent = '失败清单：' + fails.slice(0, 20).map(function (x) { return x.path + (x.why ? ' — ' + x.why : ''); }).join('；') + (fails.length > 20 ? '；…共 ' + fails.length + ' 个' : '');
       } else { rb.style.display = 'none'; fl.style.display = 'none'; }
       if (s.lastSummary) scanStat(s.lastSummary, (s.fail && !s.ok) ? 'err' : 'ok');
-      /* v1.10：列出扫描时无法读取的云盘目录（已跳过，不影响其余目录） */
       var dfails = s.dirFail || [];
       if (dfails.length) {
         fl.style.display = '';
         fl.textContent = (fl.textContent ? fl.textContent + ' ｜ ' : '') + '无法读取的目录（' + dfails.length + '）：' +
           dfails.slice(0, 8).map(function (x) { return x.path + (x.why ? ' — ' + x.why : ''); }).join('；') +
           (dfails.length > 8 ? '；…共 ' + dfails.length + ' 个' : '');
+      }
+      /* 停止/完成时按实际进度显示（不再误显示 100%） */
+      if (s.lastSummary) {
+        var pctEnd = s.total ? Math.round((s.done || 0) * 100 / s.total) : 0;
+        bar.style.display = '';
+        fill.style.width = pctEnd + '%';
+        fill.style.background = /已停止/.test(String(s.lastSummary)) ? 'var(--warn)'
+          : (s.fail ? 'var(--danger)' : 'var(--primary)');
       }
     }
   }).catch(function () {});
@@ -188,7 +413,7 @@ function scanControl(action) {
 function scanPauseToggle() { scanControl(SCANST.paused ? 'resume' : 'pause'); }
 function scanFolder() {
   if (scanTimer) return;
-  scanStat('正在启动扫描...', 'warn');
+  scanStat('正在启动扫描…', 'warn');
   fetch('/api/plugin/openlist/scan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: CWD }) })
     .then(function (r) { return r.json(); }).then(function (d) {
       if (d.code !== 0) { scanStat(d.msg || '启动失败', 'err'); return; }
@@ -199,7 +424,7 @@ function scanFolder() {
 }
 function retryScan() {
   if (scanTimer) return;
-  scanStat('正在启动重试...', 'warn');
+  scanStat('正在启动重试…', 'warn');
   fetch('/api/plugin/openlist/scan/retry', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
     .then(function (r) { return r.json(); }).then(function (d) {
       if (d.code !== 0) { scanStat(d.msg || '启动失败', 'err'); return; }

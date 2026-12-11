@@ -23,6 +23,29 @@
         [data-theme="jrpg"]{--bg:#100e08;--surface:rgba(20,16,10,.88);--bili-blue:#e0b040;--bili-blue-hover:#f0c860;--bili-pink:#c09030;--text:#e8e0d0;--text-dim:#b0a080;--danger:#e04040;--gradient:linear-gradient(135deg,#e0b040,#c09030);}
         [data-theme="neon"]{--bg:#080808;--surface:rgba(14,10,18,.88);--bili-blue:#ff3050;--bili-blue-hover:#ff6080;--bili-pink:#e02070;--text:#f0e8e8;--text-dim:#c08080;--danger:#ff2040;--gradient:linear-gradient(135deg,#ff3050,#e02070);}
 
+        /* ===== MD3 设计令牌（由播放器主题变量派生，随主题/明暗自适应） ===== */
+        :root{
+            --md-primary:var(--bili-pink);
+            --md-on-primary:#fff;
+            --md-primary-container:color-mix(in srgb,var(--bili-blue) 22%,var(--surface));
+            --md-on-primary-container:var(--bili-blue);
+            --md-secondary-container:color-mix(in srgb,var(--bili-pink) 18%,var(--surface));
+            --md-error-container:color-mix(in srgb,var(--danger) 20%,var(--surface));
+            --md-surface-container:var(--surface);
+            --md-surface-container-high:color-mix(in srgb,var(--surface) 88%,#fff);
+            --md-on-surface:var(--text);
+            --md-on-surface-variant:var(--text-dim);
+            --md-outline:color-mix(in srgb,var(--text-dim) 55%,transparent);
+            --md-outline-variant:var(--border);
+            --md-shape-xs:4px;--md-shape-sm:8px;--md-shape-md:12px;--md-shape-lg:16px;--md-shape-xl:28px;--md-shape-full:999px;
+            --md-elev-1:0 1px 2px rgba(0,0,0,.30),0 1px 3px 1px rgba(0,0,0,.15);
+            --md-elev-3:0 4px 8px 3px rgba(0,0,0,.15),0 1px 3px rgba(0,0,0,.30);
+            --md-elev-5:0 8px 12px 6px rgba(0,0,0,.15),0 4px 4px rgba(0,0,0,.30);
+            --md-ease-standard:cubic-bezier(.2,0,0,1);
+            --md-ease-emphasized:cubic-bezier(.05,.7,.1,1);
+            --md-dur-short:150ms;--md-dur-med:250ms;
+            --md-type-title-l:22px;--md-type-title-m:16px;--md-type-body-m:14px;--md-type-body-s:12px;--md-type-label-l:14px;
+        }
         :root{--ctrl-h:clamp(36px,min(11vw,9vh),42px);--icon-btn:clamp(22px,min(6.8vw,6vh),30px);--icon-svg:clamp(14px,min(4.4vw,3.8vh),20px);--danmu-w:clamp(84px,30vw,180px);--danmu-h:clamp(22px,min(7.2vw,6vh),28px);--title-fs:clamp(11px,min(3.3vw,2.8vh),13px);--shot:clamp(32px,min(10vw,9vh),40px);--dm-font:20;}
 
         *{margin:0;padding:0;box-sizing:border-box}
@@ -182,18 +205,26 @@
         /* Overlay */
         #overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:10}
         #overlay.active{pointer-events:all}
-        .overlay-card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:clamp(24px,6vw,40px) clamp(18px,5vw,36px);text-align:center;max-width:460px;width:90%;backdrop-filter:blur(20px);box-shadow:0 8px 60px rgba(0,0,0,.6)}
-        .overlay-card .icon{width:clamp(48px,15vw,64px);height:clamp(48px,15vw,64px);border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto clamp(12px,5vw,20px);font-size:clamp(20px,7vw,26px)}
-        .overlay-card .icon.error{background:rgba(255,77,106,.15);color:var(--danger)}
-        .overlay-card .icon.loading{background:linear-gradient(135deg,var(--bili-blue),var(--bili-pink));color:#fff;animation:pulse 1.5s ease-in-out infinite}
-        .overlay-card h2{color:#fff;font-size:clamp(17px,5vw,20px);font-weight:600;margin-bottom:8px}
-        .overlay-card p{color:var(--text-dim);font-size:clamp(12.5px,3.6vw,14px);line-height:1.6}
-        .overlay-card .code{font-family:'Fira Code','Cascadia Code',monospace;color:var(--bili-blue);font-size:13px;word-break:break-all}
-        .overlay-card input{width:100%;padding:12px 16px;border:1px solid var(--border);border-radius:8px;background:rgba(255,255,255,.04);color:#fff;font-size:14px;outline:none;transition:border-color .2s;margin-top:16px;font-family:inherit}
-        .overlay-card input:focus{border-color:var(--bili-pink)}
-        .overlay-card input::placeholder{color:#555}
-        .overlay-card button{width:100%;padding:12px;border:none;border-radius:8px;background:var(--gradient);color:#fff;font-size:15px;font-weight:600;cursor:pointer;margin-top:12px;transition:transform .15s,box-shadow .15s;font-family:inherit}
-        .overlay-card button:hover{transform:translateY(-1px);box-shadow:0 4px 20px rgba(251,114,153,.3)}
+        /* MD3 背景层：主题背景图 + 渐变遮罩（由 /api/theme-backdrop 注入，无图则纯黑） */
+        #bgLayer{position:absolute;inset:0;background-size:cover;background-position:center;background-color:#000;filter:saturate(1.06);transform:scale(1.02)}
+        #bgLayer::after{content:'';position:absolute;inset:0;background:
+            radial-gradient(ellipse 70% 60% at 50% 30%, color-mix(in srgb,var(--bili-pink) 22%,transparent), transparent 70%),
+            linear-gradient(180deg, rgba(0,0,0,.62) 0%, rgba(0,0,0,.76) 60%, rgba(0,0,0,.88) 100%)}
+        .overlay-card{position:relative;z-index:1}
+        .overlay-card{background:var(--md-surface-container);border:1px solid var(--md-outline-variant);border-radius:var(--md-shape-xl);padding:clamp(24px,6vw,40px) clamp(18px,5vw,36px);text-align:center;max-width:460px;width:90%;box-shadow:var(--md-elev-3);backdrop-filter:blur(20px);box-shadow:0 8px 60px rgba(0,0,0,.6)}
+        .overlay-card .icon{width:clamp(48px,15vw,64px);height:clamp(48px,15vw,64px);border-radius:var(--md-shape-lg);display:flex;align-items:center;justify-content:center;margin:0 auto clamp(12px,5vw,20px);font-size:clamp(20px,7vw,26px)}
+        .overlay-card .icon.error{background:var(--md-error-container);color:var(--danger)}
+        .overlay-card .icon.loading{background:var(--md-primary-container);color:var(--md-on-primary-container);animation:pulse 1.5s ease-in-out infinite}
+        .overlay-card h2{color:var(--md-on-surface);font-size:var(--md-type-title-l);font-weight:600;margin-bottom:8px;letter-spacing:.1px}
+        .overlay-card p{color:var(--md-on-surface-variant);font-size:clamp(12.5px,3.6vw,14px);line-height:1.6}
+        .overlay-card .code{font-family:'Fira Code','Cascadia Code',monospace;color:var(--md-on-primary-container);background:var(--md-primary-container);padding:1px 7px;border-radius:var(--md-shape-sm);font-size:13px;word-break:break-all}
+        .overlay-card input{width:100%;padding:14px 16px;border:1px solid var(--md-outline);border-radius:var(--md-shape-md);background:var(--md-surface-container-high);color:var(--md-on-surface);font-size:var(--md-type-body-m);outline:none;transition:border-color var(--md-dur-short) var(--md-ease-standard),box-shadow var(--md-dur-short) var(--md-ease-standard);margin-top:16px;font-family:inherit}
+        .overlay-card input:focus{border-color:var(--md-primary);box-shadow:0 0 0 3px color-mix(in srgb,var(--md-primary) 26%,transparent)}
+        .overlay-card input::placeholder{color:color-mix(in srgb,var(--md-on-surface-variant) 72%,transparent)}
+        .overlay-card button{width:100%;padding:13px;border:none;border-radius:var(--md-shape-full);background:var(--md-primary);color:var(--md-on-primary);font-family:inherit;font-size:var(--md-type-label-l);font-weight:600;cursor:pointer;margin-top:14px;box-shadow:var(--md-elev-1);transition:transform var(--md-dur-short) var(--md-ease-standard),box-shadow var(--md-dur-short) var(--md-ease-standard),background var(--md-dur-short) var(--md-ease-standard),box-shadow .15s;font-family:inherit}
+        .overlay-card button:hover{background:color-mix(in srgb,var(--md-primary) 88%,#fff);box-shadow:var(--md-elev-3)}
+        .overlay-card button:active{transform:scale(.985)}
+        .overlay-card button:focus-visible{outline:3px solid color-mix(in srgb,var(--md-primary) 55%,transparent);outline-offset:2px}
 
         #toast{position:fixed;top:clamp(12px,4vw,20px);left:50%;transform:translateX(-50%) translateY(-120px);padding:clamp(10px,3vw,12px) clamp(20px,7vw,28px);border-radius:24px;background:var(--surface);border:1px solid var(--border);color:#fff;font-size:clamp(11px,3.4vw,13px);backdrop-filter:blur(12px);z-index:999;transition:transform .35s cubic-bezier(.4,0,.2,1);pointer-events:none}
         #toast.show{transform:translateX(-50%) translateY(0)}
@@ -210,6 +241,7 @@
             <div id="artplayer"></div>
             <canvas id="danmaku-canvas"></canvas>
             <div id="overlay" class="active">
+                <div id="bgLayer"></div>
                 <div class="overlay-card" id="welcomeCard">
                     <div class="icon loading">&#9654;</div>
                     <h2>OpenVideoAPI 弹幕播放器</h2>
@@ -1522,6 +1554,18 @@
     /* ===== Init ===== */
     document.getElementById('urlInput').addEventListener('keypress',function(e){if(e.key==='Enter')loadFromInput()});
     document.getElementById('urlInputRetry').addEventListener('keypress',function(e){if(e.key==='Enter')loadFromInput(true)});
+        /* 主题背景图（来自 /api/theme-backdrop，无图则保持纯黑） */
+        (function loadBackdrop(){
+            try{
+                fetch('/api/theme-backdrop').then(function(r){return r.json()}).then(function(d){
+                    var imgs=(d&&d.data&&d.data.images)||[];
+                    if(!imgs.length) return;
+                    var el=document.getElementById('bgLayer');
+                    if(!el) return;
+                    el.style.backgroundImage='url("'+imgs[Math.floor(Math.random()*imgs.length)]+'")';
+                }).catch(function(){});
+            }catch(e){}
+        })();
     window.addEventListener('load',function(){setTheme(currentTheme);var url=qs('url');if(url){document.getElementById('urlInput').value=decodeURIComponent(url);bootPlayer(url)}});
 })();
     </script>
