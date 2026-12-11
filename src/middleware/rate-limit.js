@@ -48,6 +48,16 @@ module.exports = {
         };
     }
 
+    /* v26.10.3：IP 维度限流桶定期回收。
+       原实现每个来源 IP 建一个时间戳数组且永不删除，公网长期运行（或被扫描器遍历来源）
+       时 Map 无界增长，形成内存泄漏。这里每 5 分钟清掉「最新一次访问也已超出最大窗口」的桶 */
+    setInterval(() => {
+        const cutoff = Date.now() - 10 * 60 * 1000; /* 保守值，大于任何 writeRateLimit 的 windowMs */
+        for (const [ip, arr] of writeLimiterBuckets) {
+            if (!Array.isArray(arr) || !arr.length || arr[arr.length - 1] < cutoff) writeLimiterBuckets.delete(ip);
+        }
+    }, 5 * 60 * 1000);
+
     /* ── 原 server.js L1332-1334 ── */
     /* 限流 key 兜底：req.ip 为 undefined 时 express-rate-limit 会抛
        ERR_ERL_UNDEFINED_IP_ADDRESS 导致进程崩溃（Node>=15 默认崩溃）；

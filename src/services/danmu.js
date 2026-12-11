@@ -33,6 +33,13 @@ module.exports = {
         return true;
     }
 
+    /* v26.10.3：弹幕限流计数定期回收。
+       原实现过期 entry 只会被同一 IP 的下次请求覆盖、从不清除，来源 IP 多时 Map 无界增长 */
+    setInterval(() => {
+        const now = Date.now();
+        for (const [k, v] of danmakuCounters) if (!v || now > (v.resetAt || 0)) danmakuCounters.delete(k);
+    }, 5 * 60 * 1000);
+
         Object.assign(ctx, { danmakuCounters, danmakuCounters, checkDanmakuLimit, checkDanmakuLimit });
     },
 };
