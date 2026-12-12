@@ -970,7 +970,10 @@ tbody tr:hover { background: color-mix(in srgb, var(--md-on-surface) 5%, transpa
 .md-fab.show { opacity: 1; pointer-events: auto; transform: none; }
 .md-fab:hover { box-shadow: var(--md-elev-4); }
 .md-fab svg { width: 24px; height: 24px; }
-[data-tip] { position: relative; }
+/* v26.10.9：修复 .md-fab 被 [data-tip] 覆盖定位的 bug —— 两者同优先级，
+   原来 [data-tip] 在源码更靠后，把 FAB 的 position:fixed 覆盖成 relative，
+   FAB 于是进入 body 的 flex 流占走 56px，移动端主内容被挤窄、右侧留空 */
+[data-tip]:not(.md-fab) { position: relative; }
 [data-tip]:hover::after {
     content: attr(data-tip);
     position: absolute; top: calc(100% + 6px); left: 50%;
@@ -1028,12 +1031,17 @@ tbody tr:hover { background: color-mix(in srgb, var(--md-on-surface) 5%, transpa
     #sidebar.rail .side-footer .user { display: inline; }
     .drawer-scrim { display: block; position: fixed; inset: 0; z-index: 55; background: rgba(0,0,0,.48); opacity: 0; pointer-events: none; transition: opacity var(--md-dur-med) var(--md-ease-standard); }
     .drawer-scrim.show { opacity: 1; pointer-events: auto; }
-    #mainPage { padding: 12px 12px 32px; }
+    /* v26.10.9：body 在桌面是 flex（侧栏 + 内容），移动端侧栏已 fixed 抽屉化，
+       这里回归块级布局，避免任何流内子元素（如 FAB）分走主内容宽度 */
+    body { display: block; overflow-x: hidden; }
+    #mainPage { padding: 12px 12px 32px; width: 100%; max-width: 100%; min-width: 0; }
+    /* FAB 固定右下，不参与文档流 */
+    .md-fab { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 60; }
     /* 顶栏紧凑:标题可收缩、主题三段钮与图标钮触控可达(≥44px) */
     .md-topbar { min-height: 56px; margin: -12px -12px 12px; padding: 6px 6px 6px 2px; gap: 4px; }
     .md-topbar h2 { font-size: var(--md-type-title-m); margin-left: 4px; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .md-icon-btn { width: 44px; height: 44px; }
-    .md-seg { height: 44px; }
+    .md-seg { height: 44px; flex: 0 1 auto; min-width: 0; }
     .md-seg-btn { height: 42px; padding: 0 14px; min-width: 44px; }
     .md-seg-btn .lbl { display: none; }
     /* 触控目标与密度 */
@@ -1086,6 +1094,12 @@ tbody tr:hover { background: color-mix(in srgb, var(--md-on-surface) 5%, transpa
 /* ===== 窄屏覆盖层（v26.10.8）：必须放在样式表末尾，避免被后续基础规则按源码顺序覆盖 ===== */
 /* v26.10.8：窄屏（≤480px 手机竖屏）追加收敛 —— 顶栏原来标题被压缩成「控.」、
    仪表盘数值 28px 在 136px 卡片里换行溢出卡片 */
+@media (max-width: 400px) {
+    /* 登录标题在 360px 会折成「管理后 / 台」，缩小字号保持单行可读 */
+    .login-card h1 { font-size: 19px; letter-spacing: 0; }
+    .login-card { padding: 30px 20px 26px; }
+    .login-card .sub { margin-bottom: 20px; }
+}
 @media (max-width: 480px) {
     /* 顶栏：隐藏"重启"（手机端很少用），图标钮与主题段收窄，给标题留出空间 */
     #mdRestartBtn { display: none !important; }

@@ -89,6 +89,9 @@ module.exports = {
 
     /* ── 原 server.js L3838-3840 ── */
     app.get('/player/', (req, res) => {
+        /* v26.10.9：同上，播放器页面也需及时更新（样式/移动端适配迭代频繁） */
+        res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+        res.setHeader('Pragma', 'no-cache');
         res.sendFile(path.join(ROOT_DIR, 'public', 'player.html'));
     });
 
@@ -255,6 +258,7 @@ ${bgFile ? '<div class="bg" style="background-image:url(\'/theme-media/' + bgFil
   <div class="foot">OpenVideoAPI · Material Design 3</div>
 </main>
 </body></html>`;
+            res.setHeader('Cache-Control', 'no-cache, must-revalidate');
             res.type('html').send(html);
         });
         app.use((req, res, next) => {
@@ -262,6 +266,10 @@ ${bgFile ? '<div class="bg" style="background-image:url(\'/theme-media/' + bgFil
             if (req.path === base || (base !== '/' && req.path.startsWith(base + '/'))) {
                 res.setHeader('X-Frame-Options', 'DENY');
                 if (req.path === base || req.path === base + '/') {
+                    /* v26.10.9：后台入口禁用强缓存 —— 否则样式/布局更新后，手机浏览器
+                       可能长时间沿用旧 HTML（本次移动端布局修复就遇到过此坑） */
+                    res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+                    res.setHeader('Pragma', 'no-cache');
                     return res.sendFile(path.join(ROOT_DIR, 'public', 'admin.html'));
                 }
                 req.url = req.url.slice(base.length) || '/';
