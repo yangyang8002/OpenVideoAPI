@@ -57,7 +57,13 @@
         /* iframe 嵌入模式：铺满视口并按视频宽高比贴合，无黑边，无信息区 */
         body.embed-mode{overflow:hidden}
         body.embed-mode #app{height:100vh;height:100dvh;max-width:none;min-height:0;padding:0;justify-content:center;align-items:center}
-        body.embed-mode #player-wrapper{width:100%;height:100%;flex:none;aspect-ratio:auto;max-height:none;min-height:0;margin:auto;border-radius:0;box-shadow:none}
+        /* v26.10.11：嵌入模式尺寸由 fitPlayer() 用内联 px 精确控制（贴合视频宽高比、居中），
+           这里只解除 16:9 与内边距限制；关键是下面把 ArtPlayer 根节点强制 100% ——
+           否则它会按初始化时的旧尺寸把自身内联成 height:xx%，视频被 object-fit 缩成一小块。 */
+        body.embed-mode #player-wrapper{width:100vw;max-width:100vw;height:auto;aspect-ratio:auto;max-height:100vh;max-height:100dvh;min-height:0;flex:none;margin:0;border-radius:0;box-shadow:none;overflow:hidden}
+        body.embed-mode #artplayer{width:100%;height:100%}
+        body.embed-mode .art-video-player{width:100%!important;height:100%!important}
+        body.embed-mode .art-video-player .art-video{width:100%!important;height:100%!important}
         body.embed-mode .bili-info{display:none!important}
 
         /* ===== ArtPlayer 覆写：B站式控制层 ===== */
@@ -343,6 +349,7 @@
         var v=art.video;
         if(!v.videoWidth||!v.videoHeight)return;
         var aw=app.clientWidth||window.innerWidth, ah=app.clientHeight||window.innerHeight;
+        if(aw<40||ah<40)return;   /* v26.10.11：布局未就绪时不要算出极小尺寸 */
         var aspect=v.videoWidth/v.videoHeight;
         var w=aw, h=Math.round(w/aspect);
         if(h>ah){h=ah;w=Math.round(h*aspect)}
@@ -1047,10 +1054,26 @@
 
             /* iframe 嵌入：视频元数据就绪后按宽高比贴合，窗口变化时重新计算 */
             if(isEmbed){
-                art.on('video:loadedmetadata',function(){fitPlayer()});
-                art.on('video:loadeddata',function(){fitPlayer()});
-                window.addEventListener('resize',function(){fitPlayer()});
-                setTimeout(fitPlayer,1200);
+                /* v26.10.11：嵌入模式由 CSS 撑满容器（不再按宽高比收缩），
+                   只需让 ArtPlayer 跟随容器尺寸重算；ResizeObserver 覆盖父页面
+                   在加载后调整 iframe 尺寸的情况（原来只在 window resize 时重算，
+                   且会调用 fitPlayer 把容器缩成视频比例 → 出现大片黑边与小画面）。 */
+                var embedResize=function(){
+                    fitPlayer();                       /* 按视频宽高比设置容器尺寸并居中 */
+                    try{if(art&&art.resize)art.resize()}catch(e){}
+                };
+                art.on('video:loadedmetadata',embedResize);
+                art.on('video:loadeddata',embedResize);
+                window.addEventListener('resize',embedResize);
+                try{
+                    if(window.ResizeObserver){
+                        var _app=document.getElementById('app');
+                        if(_app){var _ro=new ResizeObserver(embedResize);_ro.observe(_app);}
+                    }
+                }catch(e){}
+                setTimeout(embedResize,300);
+                setTimeout(embedResize,1200);
+                setTimeout(embedResize,3000);
             }
 
             /* Theme: server config always wins, localStorage is only a fallback */
