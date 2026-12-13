@@ -112,6 +112,17 @@ module.exports = {
                     try { await S.store.danmuAdd(Object.assign({}, d, { vid: keep })); } catch (e) {}
                 }
             } catch (e) {}
+            /* v26.10.11：删除 drop 前先记录别名（drop → keep）。
+               合并是异步发生的（可能在用户正播放时由指纹补录触发），播放器手里可能还拿着
+               已被删除的旧 vid；若此时发弹幕就会挂到孤儿 vid 上，刷新后"弹幕消失"。
+               有了别名表，发弹幕与拉弹幕都会自动归一到存活 vid。 */
+            try {
+                const alias = (await S.store.kvGet('vid_alias')) || {};
+                alias[drop] = keep;
+                /* 链式收敛：原本指向 drop 的别名也改指 keep */
+                for (const k of Object.keys(alias)) if (alias[k] === drop) alias[k] = keep;
+                await S.store.kvSet('vid_alias', alias);
+            } catch (e) {}
             /* URL：drop 是刚解析到的新实例 → 保留其链接（keep 的旧签名可能已过期），再删 drop 条目 */
             try {
                 if (videos[drop]) await S.store.videoSet(keep, videos[drop]);
@@ -196,7 +207,23 @@ module.exports = {
             return vid;
         }
 
-        S.fingerprint = { match, record, mergeVideos, sanitizeHashes, sanitizeMetaFields, fullMetaSig };
+        /* ---------- vid 别名解析：把已合并/已删除的旧 vid 归一到一个存活 vid ----------
+           返回 { vid: 存活 vid, aliases: 指向它的所有旧 vid }，供弹幕等按 vid 索引的数据使用 */
+        async function resolveVid(vid) {
+            const id = String(vid || '');
+            if (!id) return { vid: id, aliases: [] };
+            let alias = {};
+            try { alias = (await S.store.kvGet('vid_alias')) || {}; } catch (e) {}
+            const videos = await S.store.videosAll();
+            let cur = id;
+            for (let i = 0; i < 10 && alias[cur] && alias[cur] !== cur; i++) cur = alias[cur];
+            const aliases = [];
+            for (const [oldVid, target] of Object.entries(alias)) if (target === cur && oldVid !== cur) aliases.push(oldVid);
+            /* 若 cur 本身不在视频表（历史遗留孤儿），保持原样由调用方决定 */
+            return { vid: cur, aliases, exists: videos[cur] !== undefined };
+        }
+
+        S.fingerprint = { match, record, mergeVideos, resolveVid, sanitizeHashes, sanitizeMetaFields, fullMetaSig };
         ctx.fingerprintService = S.fingerprint;
     }
 };

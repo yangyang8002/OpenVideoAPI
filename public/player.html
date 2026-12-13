@@ -1058,9 +1058,20 @@
                    只需让 ArtPlayer 跟随容器尺寸重算；ResizeObserver 覆盖父页面
                    在加载后调整 iframe 尺寸的情况（原来只在 window resize 时重算，
                    且会调用 fitPlayer 把容器缩成视频比例 → 出现大片黑边与小画面）。 */
-                var embedResize=function(){
-                    fitPlayer();                       /* 按视频宽高比设置容器尺寸并居中 */
-                    try{if(art&&art.resize)art.resize()}catch(e){}
+                /* v26.10.11：ResizeObserver 在滚动/布局抖动时可能高频触发，art.resize() 较重，
+                   加尺寸守卫 + 120ms 防抖，避免反复重排造成播放卡顿 */
+                var _lastW=0,_lastH=0,_rsTimer=null;
+                var embedResize=function(force){
+                    var app=document.getElementById('app');
+                    var w=app?app.clientWidth:0, h=app?app.clientHeight:0;
+                    if(!force && Math.abs(w-_lastW)<2 && Math.abs(h-_lastH)<2) return;
+                    _lastW=w; _lastH=h;
+                    if(_rsTimer) clearTimeout(_rsTimer);
+                    _rsTimer=setTimeout(function(){
+                        _rsTimer=null;
+                        fitPlayer();
+                        try{if(art&&art.resize)art.resize()}catch(e){}
+                    },120);
                 };
                 art.on('video:loadedmetadata',embedResize);
                 art.on('video:loadeddata',embedResize);

@@ -5,6 +5,21 @@ module.exports = {
     mount(ctx) {
         const { app, getApiLimiter, S, writeRateLimit, getDanmakuLimits, checkDanmakuLimit, containsBannedWord, fileSizeExceeds, DANMU_FILE } = ctx;
 
+        /* v26.10.11：vid 别名归一。指纹合并会删除旧 vid，而播放器可能仍持有旧 vid，
+           导致弹幕挂到孤儿 vid 上、刷新后"消失"。这里统一把 vid 解析为存活 vid，
+           并按「存活 vid + 所有指向它的旧 vid」聚合查询。 */
+        async function vidAliasOf(vid) {
+            try {
+                if (S.fingerprint && S.fingerprint.resolveVid) return await S.fingerprint.resolveVid(vid);
+            } catch (e) {}
+            return { vid: String(vid || ''), aliases: [] };
+        }
+        function vidSetOf(vid, aliases) {
+            const set = new Set([String(vid)]);
+            for (const a of (aliases || [])) set.add(String(a));
+            return set;
+        }
+
     /* ── 原 server.js L1016-1016 ── */
     app.use('/api/', getApiLimiter());
 
@@ -17,8 +32,10 @@ module.exports = {
         console.log(`[弹幕API] 数据库中共有 ${danmuList.length} 条弹幕`);
     
         if (id) {
-            danmuList = danmuList.filter(d => d.vid === id);
-            console.log(`[弹幕API] 过滤后剩余 ${danmuList.length} 条弹幕`);
+            const al = await vidAliasOf(id);
+            const set = vidSetOf(al.vid, al.aliases);
+            danmuList = danmuList.filter(d => set.has(d.vid));
+            console.log(`[弹幕API] 过滤后剩余 ${danmuList.length} 条弹幕（vid=${al.vid} aliases=${al.aliases.length}）`);
         }
     
         const bannedWords = await S.store.bannedAll();
@@ -47,7 +64,9 @@ module.exports = {
         let danmuList = await S.store.danmuAll();
     
         if (id) {
-            danmuList = danmuList.filter(d => d.vid === id);
+            const al = await vidAliasOf(id);
+            const set = vidSetOf(al.vid, al.aliases);
+            danmuList = danmuList.filter(d => set.has(d.vid));
         }
     
         const bannedWords = await S.store.bannedAll();
@@ -76,8 +95,10 @@ module.exports = {
         console.log(`[弹幕API] 数据库中共有 ${danmuList.length} 条弹幕`);
     
         if (id) {
-            danmuList = danmuList.filter(d => d.vid === id);
-            console.log(`[弹幕API] 过滤后剩余 ${danmuList.length} 条弹幕`);
+            const al = await vidAliasOf(id);
+            const set = vidSetOf(al.vid, al.aliases);
+            danmuList = danmuList.filter(d => set.has(d.vid));
+            console.log(`[弹幕API] 过滤后剩余 ${danmuList.length} 条弹幕（vid=${al.vid} aliases=${al.aliases.length}）`);
         }
     
         const bannedWords = await S.store.bannedAll();
@@ -102,7 +123,9 @@ module.exports = {
     app.post('/api/danmu/', writeRateLimit(60, 60000), async (req, res) => {
         if (S.dbMigrating) return res.status(503).json({ code: 1, msg: '数据迁移中，请稍后重试' });
         const { id, player, text, color, type, time, author } = req.body || {};
-        const vid = id || player;
+        let vid = id || player;
+        /* v26.10.11：写入前归一到存活 vid（指纹合并后播放器可能仍持有已删除的旧 vid） */
+        try { const al = await vidAliasOf(vid); if (al && al.vid) vid = al.vid; } catch (e) {}
         console.log(`[弹幕API] POST 请求 - 视频ID: ${vid}, 内容: ${text}`);
 
         if (!vid || !text) {
@@ -158,7 +181,9 @@ module.exports = {
     app.post('/api/danmu/v3/', writeRateLimit(60, 60000), async (req, res) => {
         if (S.dbMigrating) return res.status(503).json({ code: 1, msg: '数据迁移中，请稍后重试' });
         const { id, player, text, color, type, time, author } = req.body || {};
-        const vid = id || player;
+        let vid = id || player;
+        /* v26.10.11：写入前归一到存活 vid（指纹合并后播放器可能仍持有已删除的旧 vid） */
+        try { const al = await vidAliasOf(vid); if (al && al.vid) vid = al.vid; } catch (e) {}
         console.log(`[弹幕API] POST 请求 - 视频ID: ${vid}, 内容: ${text}`);
 
         if (!vid || !text) {
